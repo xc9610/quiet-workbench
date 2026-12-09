@@ -144,7 +144,7 @@ export interface WorkbenchController {
   /** Used when a view opens: a full scan only if none has completed yet, otherwise a light refresh. */
   refreshOnOpen?(): Promise<void>;
   openWorkbench(): Promise<void>;
-  openTaskBoard(view?: "list" | "board" | "calendar"): Promise<void>;
+  openTaskBoard(view?: "list" | "board"): Promise<void>;
   openProjectReview(): Promise<void>;
   openCalendar(): Promise<void>;
   openCalendarConfig(): void;

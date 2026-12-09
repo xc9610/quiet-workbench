@@ -14,12 +14,13 @@ import type {
   SupplierEntity
 } from "./widget-contracts";
 
-export type WidgetRenderKind = "task-list" | "memo" | "schedule" | "project-summary" | "recent-notes";
+export type WidgetRenderKind = "task-list" | "memo" | "schedule" | "project-summary" | "recent-notes" | "heatmap";
 
 const MEMO_IDS = new Set(["capture.memo"]);
 const SCHEDULE_IDS = new Set(["tasks.calendar", "view.calendar", "core.calendar"]);
 const SUMMARY_IDS = new Set(["projects.summary", "view.detail"]);
 const RECENT_NOTES_IDS = new Set(["view.recent-notes"]);
+const HEATMAP_IDS = new Set(["view.heatmap"]);
 const TASK_LIST_IDS = new Set(["tasks.list", "projects.tasks-list", "view.list"]);
 const TASK_LIST_VARIANTS = new Set(["project-matrix", "client-groups"]);
 
@@ -29,6 +30,7 @@ export function widgetRenderKind(item: LayoutItem, source: string, variant: stri
   if (SCHEDULE_IDS.has(item.widgetId)) return "schedule";
   if (SUMMARY_IDS.has(item.widgetId)) return "project-summary";
   if (RECENT_NOTES_IDS.has(item.widgetId)) return "recent-notes";
+  if (HEATMAP_IDS.has(item.widgetId)) return "heatmap";
   if (item.presetId === "tasks.today-focus") return undefined;
   if (!TASK_LIST_IDS.has(item.widgetId)) return undefined;
   if (item.widgetId === "view.list" && (source !== "tasks" || TASK_LIST_VARIANTS.has(variant))) return undefined;
@@ -100,6 +102,12 @@ export interface WidgetRenderContext {
   onSelectDate: (item: LayoutItem, date: string) => void;
   onOpenCalendarEntry: (entry: CalendarEntry) => void;
   onOpenCalendarIntegration: () => void;
+}
+
+export function heatmapProps(ctx: WidgetRenderContext) {
+  return {
+    activity: ctx.snapshot.activity
+  };
 }
 
 export function recentNotesProps(ctx: WidgetRenderContext) {
@@ -175,7 +183,7 @@ export function scheduleProps(ctx: WidgetRenderContext) {
     dayTasks: ctx.calendarTodayTasks(),
     entriesForDate: (date: string) => ctx.calendarEntriesForDate(item, date),
     dotClass: ctx.calendarDotClass,
-    onExpand: ctx.source === "tasks" ? () => ctx.controller.openTaskBoard("calendar") : undefined,
+    onExpand: ctx.source === "tasks" ? () => void ctx.controller.openCalendar() : undefined,
     onMoveMonth: (offset: number) => ctx.onMoveMonth(item, offset),
     onToday: () => ctx.onCalendarToday(item),
     onSelectDate: (date: string) => ctx.onSelectDate(item, date),

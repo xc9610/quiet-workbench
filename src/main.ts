@@ -10,7 +10,7 @@ import {
   View,
   normalizePath
 } from "obsidian";
-import type { ActivityDay, ContextSurface, EntityKind, EntityRecord, LayoutItem, LayoutSchema, TaskRecord, TaskUpdatePatch, TransactionReceipt } from "./core/types";
+import type { ActivityDay, ContextSurface, EntityKind, LayoutItem, LayoutSchema, TaskRecord, TaskUpdatePatch, TransactionReceipt } from "./core/types";
 import { DiagnosticService, type DiagnosticVaultReader } from "./core/diagnostic";
 import { createBuiltinWidgetRegistry } from "./core/widget-registry";
 import { ensureActivityHeatmap, ensureContextSidebarLayouts, ensureScheduleOverview, ensureSingleWorkbenchLayout, ensureUnscheduledTaskList, getDefaultLayouts, upgradePersistedLayouts, validateLayout } from "./core/layout";
@@ -57,7 +57,24 @@ import { obsidianHttpTransport } from "./calendar/sync/obsidian-transport";
 import { CalendarConfigModal } from "./calendar/ui/CalendarConfigModal";
 import { isTasksApiV1 } from "./services/tasks-api-adapter";
 import { DEFAULT_HERO_SHORTCUTS, DEFAULT_SETTINGS, type HeroShortcut, type QuietWorkbenchSettings } from "./settings";
-import { setFrontmatterFields } from "./domain/frontmatter-writer";
+import {
+  applyEntityContext,
+  comparableVaultPath,
+  entityReferences,
+  entitySummary,
+  errorMessage,
+  fieldString,
+  isClosedStatus,
+  knownSettings,
+  localDateKey,
+  normalizeTemplatePaths,
+  parseDate,
+  sanitizeTitle,
+  sceneName,
+  scheduleReadRange,
+  setFrontmatterField,
+  toWikiLink
+} from "./core/plugin-helpers";
 import { appendQuickMemoContent, normalizeQuickMemoEntry, recentQuickMemoEntries } from "./domain/memo";
 import { renderNoteMarkdown } from "./domain/note";
 import {
@@ -393,7 +410,7 @@ export class PluginWorkbenchController implements WorkbenchController {
     return { errors: updates.flatMap((update) => update.errors) };
   }
 
-  async openTaskBoard(view?: "list" | "board" | "calendar"): Promise<void> {
+  async openTaskBoard(view?: "list" | "board"): Promise<void> {
     await this.plugin.activateTaskBoard(view);
   }
 
@@ -1025,13 +1042,13 @@ export default class QuietWorkbenchPlugin extends Plugin {
     this.addSettingTab(new QuietWorkbenchSettingTab(this.app, this));
 
     this.addRibbonIcon(ASTERISM_ICON_ID, this.settings.workspaceLabel ? `打开 Asterism · ${this.settings.workspaceLabel}` : "打开 Asterism 工作台", () => void this.activateWorkbench());
-    this.addRibbonIcon("list-todo", "打开任务（列表 / 看板 / 月历）", () => void this.activateTaskBoard());
+    this.addRibbonIcon("list-todo", "打开任务（列表 / 看板）", () => void this.activateTaskBoard());
     this.addRibbonIcon("calendar-days", "打开 Asterism 日程", () => void this.activateCalendar());
     this.addRibbonIcon("sticky-note", "打开悬浮速记便签", () => void this.activateStickyNote());
     this.addRibbonIcon("clipboard-check", "打开项目审阅", () => void this.activateProjectReview());
     this.addCommand({ id: "open-workbench", name: "打开工作台", callback: () => void this.activateWorkbench() });
-    this.addCommand({ id: "open-task-board", name: "打开任务（列表 / 看板 / 月历）", callback: () => void this.activateTaskBoard() });
-    this.addCommand({ id: "open-task-calendar", name: "打开任务月历", callback: () => void this.activateTaskBoard("calendar") });
+    this.addCommand({ id: "open-task-board", name: "打开任务（列表 / 看板）", callback: () => void this.activateTaskBoard() });
+    this.addCommand({ id: "open-task-calendar", name: "打开任务月历", callback: () => void this.activateCalendar() });
     this.addCommand({ id: "open-project-review", name: "打开项目审阅", callback: () => void this.activateProjectReview() });
     this.addCommand({
       id: "open-calendar",
@@ -1109,7 +1126,7 @@ export default class QuietWorkbenchPlugin extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
   }
 
-  async activateTaskBoard(view?: "list" | "board" | "calendar"): Promise<void> {
+  async activateTaskBoard(view?: "list" | "board"): Promise<void> {
     const existing = this.app.workspace.getLeavesOfType(TASK_BOARD_VIEW_TYPE)[0];
     const leaf = existing ?? this.app.workspace.getLeaf("tab");
     if (!existing) await leaf.setViewState({ type: TASK_BOARD_VIEW_TYPE, active: true, state: view ? { view } : undefined });
@@ -1254,7 +1271,7 @@ export default class QuietWorkbenchPlugin extends Plugin {
     };
     this.settings = {
       ...structuredClone(DEFAULT_SETTINGS),
-      ...knownSettings(data),
+      ...knownSettings(data as Record<string, unknown> | null),
       workspaceLabel: data?.workspaceLabel ?? "",
       heroShortcuts: Array.isArray(data?.heroShortcuts) && data.heroShortcuts.length
         ? data.heroShortcuts
@@ -1356,144 +1373,6 @@ export default class QuietWorkbenchPlugin extends Plugin {
   }
 }
 
-/** Only known settings keys are taken from data.json; obsolete keys are dropped on the next save. */
-function knownSettings(data: PersistedPluginData | null): Partial<QuietWorkbenchSettings> {
-  if (!data) return {};
-  const source: Record<string, unknown> = { ...data };
-  const known: Record<string, unknown> = {};
-  for (const key of Object.keys(DEFAULT_SETTINGS)) {
-    if (Object.prototype.hasOwnProperty.call(source, key)) known[key] = source[key];
-  }
-  return known;
-}
-
-function entitySummary(entity: EntityRecord): EntitySummary {
-  return {
-    kind: entity.kind,
-    name: entity.name,
-    path: entity.path,
-    aliases: entity.aliases,
-    status: entity.kind === "knowledge"
-      ? fieldString(entity.fields, ["triage_status", "status"])
-      : fieldString(entity.fields, ["status", "project_status", "relationship_status"]),
-    related: fieldString(entity.fields, ["project", "projects", "client", "customer", "organization"]),
-    detail: fieldString(entity.fields, ["next_action", "main_requirement", "topic", "profile_summary"]),
-    due: fieldString(entity.fields, ["due", "target_date", "followup_date", "meeting_date"]),
-    startTime: fieldString(entity.fields, ["startTime", "start_time"]),
-    endTime: fieldString(entity.fields, ["endTime", "end_time"]),
-    phase: fieldString(entity.fields, ["phase", "project_phase"]),
-    projectType: fieldString(entity.fields, ["project_type"]),
-    client: fieldString(entity.fields, ["client", "customer", "organization"]),
-    project: fieldString(entity.fields, ["project", "projects"]),
-    organizationType: fieldString(entity.fields, ["organization_type", "company_type"]),
-    businessDomains: fieldString(entity.fields, ["business_domains", "business_type"]),
-    relationshipStatus: fieldString(entity.fields, ["relationship_status", "stage", "status"]),
-    followupDate: fieldString(entity.fields, ["followup_date", "next_followup"]),
-    owner: fieldString(entity.fields, ["owner", "project_owner"]),
-    businessType: fieldString(entity.fields, ["business_type", "business_domain"]),
-    nextAction: fieldString(entity.fields, ["next_action"]),
-    waitingOn: fieldString(entity.fields, ["waiting_on", "waiting_for", "waiting_review"]),
-    reviewStatus: fieldString(entity.fields, ["review_status"]),
-    reviewDue: fieldString(entity.fields, ["review_due"]),
-    reviewNote: fieldString(entity.fields, ["review_note"]),
-    reviewTrigger: fieldString(entity.fields, ["review_trigger"]),
-    externalUid: fieldString(entity.fields, ["external_uid", "calendar_uid", "uid"]),
-    updatedAt: entity.mtime
-  };
-}
-
-
-function fieldString(fields: Record<string, unknown>, keys: string[]): string | undefined {
-  for (const key of keys) {
-    const value = fields[key];
-    if (Array.isArray(value) && value.length) {
-      const text = value.map(safeScalarString).filter(Boolean).join("、");
-      if (text) return text;
-    }
-    const text = safeScalarString(value);
-    if (text) return text;
-  }
-  return undefined;
-}
-
-function safeScalarString(value: unknown): string {
-  if (typeof value === "string") return value.trim();
-  if (typeof value === "number" || typeof value === "boolean") return `${value}`;
-  return "";
-}
-
-function entityReferences(candidate: EntityRecord, active: EntityRecord | undefined, activePath: string): boolean {
-  const haystack = JSON.stringify(candidate.fields).toLowerCase();
-  const pathName = activePath.split("/").pop()?.replace(/\.md$/i, "").toLowerCase() ?? "";
-  const activeName = active?.name.toLowerCase() ?? pathName;
-  return Boolean(activeName && (haystack.includes(activeName) || haystack.includes(activePath.toLowerCase())));
-}
-
-function isClosedStatus(status?: string): boolean {
-  return ["closed", "done", "completed", "archived", "归档", "停止", "完成", "已完成", "已关闭", "已归档"].includes((status ?? "").trim().toLowerCase());
-}
-
-function sanitizeTitle(value: string): string {
-  const title = value.trim().replace(/[\\/:*?"<>|]/g, "-").replace(/\s{2,}/g, " ");
-  if (!title || title === "." || title === "..") throw new Error("名称不能为空。");
-  return title;
-}
-
-function parseDate(value?: string): Date | undefined {
-  if (!value) return undefined;
-  const date = new Date(`${value}T12:00:00`);
-  return Number.isNaN(date.getTime()) ? undefined : date;
-}
-
-function localDateKey(value: number | Date): string {
-  const date = value instanceof Date ? value : new Date(value);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function applyEntityContext(content: string, input: CreateEntityInput): string {
-  let result = content;
-  if (input.kind === "project" && input.projectType) result = setFrontmatterField(result, "project_type", input.projectType);
-  if (input.relatedClient) result = setFrontmatterField(result, "client", toWikiLink(input.relatedClient));
-  if (input.relatedProject) result = setFrontmatterField(result, "project", toWikiLink(input.relatedProject));
-  if (input.date) {
-    result = setFrontmatterField(result, "date", input.date);
-    result = setFrontmatterField(result, "meeting_date", input.date);
-    result = result.replaceAll("{{date}}", input.date).replaceAll("{{ date }}", input.date);
-  }
-  if (input.startTime) result = setFrontmatterField(result, "startTime", input.startTime);
-  if (input.endTime) result = setFrontmatterField(result, "endTime", input.endTime);
-  if (input.startTime || input.endTime) result = setFrontmatterField(result, "allDay", "false", false);
-  else if (input.allDay !== undefined) result = setFrontmatterField(result, "allDay", input.allDay ? "true" : "false", false);
-  if (input.location) result = setFrontmatterField(result, "location", input.location);
-  if (input.description) result = setFrontmatterField(result, "description", input.description);
-  if (input.calendarName) result = setFrontmatterField(result, "calendar", input.calendarName);
-  if (input.externalUid) result = setFrontmatterField(result, "external_uid", input.externalUid);
-  return result;
-}
-
-function toWikiLink(path: string): string {
-  const target = normalizeVaultPath(path).replace(/\.md$/iu, "");
-  return `[[${target}]]`;
-}
-
-function setFrontmatterField(content: string, key: string, value: string, encode = true): string {
-  return setFrontmatterFields(content, { [key]: encode ? value : { raw: value } }, {
-    missing: { error: "目标模板或知识笔记缺少 YAML frontmatter。" }
-  });
-}
-
-
-function sceneName(sceneId: string): string {
-  return { workbench: "工作台", today: "今日执行", projects: "项目管理", knowledge: "知识整理" }[sceneId] ?? sceneId;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 interface PluginRegistryAccess {
   plugins?: { getPlugin(id: string): unknown };
   commands?: { executeCommandById(id: string): boolean };
@@ -1503,23 +1382,4 @@ function resolveTasksApi(plugin: QuietWorkbenchPlugin): TasksApiV1 | undefined {
   const registry = (plugin.app as unknown as PluginRegistryAccess).plugins;
   const tasksPlugin = registry?.getPlugin("obsidian-tasks-plugin") as { apiV1?: unknown } | undefined;
   return isTasksApiV1(tasksPlugin?.apiV1) ? tasksPlugin.apiV1 : undefined;
-}
-
-function scheduleReadRange(): { start: Date; end: Date } {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth() - 6, 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + 13, 0, 23, 59, 59, 999);
-  return { start, end };
-}
-
-function comparableVaultPath(path: string): string {
-  return normalizeVaultPath(normalizePath(path)).normalize("NFC").toLowerCase();
-}
-
-function normalizeTemplatePaths(
-  templates: QuietWorkbenchSettings["templates"]
-): QuietWorkbenchSettings["templates"] {
-  return Object.fromEntries(
-    Object.entries(templates).map(([kind, path]) => [kind, normalizePath(path.trim())])
-  ) as QuietWorkbenchSettings["templates"];
 }

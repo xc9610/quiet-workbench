@@ -9,6 +9,7 @@
   import { sourceFilterFields } from "../core/widget-capabilities";
   import { subscribeVisible } from "../ui/view-subscription";
   let shellEl: HTMLElement;
+  let heroSearchRef: HeroQuickSearch | undefined;
   let viewSubscription: ReturnType<typeof subscribeVisible> | undefined;
   $: if (!layoutEditMode) viewSubscription?.flush();
   const widgetRegistry = createBuiltinWidgetRegistry();
@@ -86,7 +87,6 @@
   } from "../domain/widget-data";
   import { selectHeroCopy, type HeroCopy, type HeroCopyContext } from "../core/hero-copy";
   import { buildHeroContext, buildHeroMetrics, type HeroMetric } from "../domain/hero-metrics";
-  import { activityStats, buildActivityCalendar } from "../domain/activity";
   import { buildMonthCalendar, calendarDateLabel, calendarMonthLabel, shiftCalendarMonth, type MonthCalendarCell } from "../domain/calendar";
   import {
     buildMeetingEntries,
@@ -290,8 +290,20 @@
     return target === ownerBody && Boolean(shellEl?.closest(".workspace-leaf.mod-active"));
   }
 
+  function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+  }
+
   function handleDocumentKeydown(event: KeyboardEvent): void {
     if (dialog) return;
+    if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !isEditableTarget(event.target)) {
+      if (escapeTargetsWorkbench(event) && !showWidgetLibrary && !editingWidget) {
+        event.preventDefault();
+        heroSearchRef?.focus();
+      }
+      return;
+    }
     if (event.key !== "Escape") return;
     if (showWidgetLibrary) {
       // The library has its own Esc handling; never let Esc fall through and discard the layout draft.
@@ -1128,14 +1140,6 @@
     return counts.map((entry) => ({ ...entry, width: Math.round((entry.count / max) * 100) }));
   }
 
-  $: activityCalendar =() => {
-    return buildActivityCalendar(snapshot.activity);
-  }
-
-  $: activitySummary =() => {
-    return activityStats(snapshot.activity);
-  }
-
   $: relatedKnowledge =(projectPath: string) => {
     const project = snapshot.projects.find((entry) => entry.path === projectPath);
     if (!project) return [];
@@ -1838,13 +1842,23 @@
       </div>
     </div>
     <HeroQuickSearch
+      bind:this={heroSearchRef}
       {snapshot}
       onOpenPath={(path) => void controller.openPath(path)}
       onOpenGlobalSearch={() => void run(() => controller.openGlobalSearch(), "已打开全库搜索")}
     />
     <div class="qwb-hero-metrics">
       {#each heroMetrics as metric}
-        <div class:danger={metric.tone === "danger"} class:accent={metric.tone === "accent"} class="qwb-hero-metric"><span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.note}</small></div>
+        <button
+          type="button"
+          class:danger={metric.tone === "danger"}
+          class:accent={metric.tone === "accent"}
+          class="qwb-hero-metric qwb-hero-metric-btn"
+          title={metric.note === "next action" ? "打开项目审阅" : "打开任务列表"}
+          on:click={() => metric.note === "next action" ? controller.openProjectReview() : controller.openTaskBoard("list")}
+        >
+          <span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.note}</small>
+        </button>
       {/each}
     </div>
   </header>
@@ -2017,26 +2031,6 @@
             {:else if item.widgetId === "tasks.workload" || (item.widgetId === "view.metrics" && metricKind(item) === "workload")}
               <div class="qwb-workload">
                 {#each workloadDays(item) as day}<div><time>{day.date.slice(5)}</time><span><i style={`width:${day.width}%`}></i></span><strong>{day.count}</strong></div>{/each}
-              </div>
-            {:else if item.widgetId === "view.heatmap"}
-              <div class="qwb-activity-layout">
-                <div class="qwb-activity-summary">
-                  <span><strong>{activitySummary().total}</strong><small>一年内更新</small></span>
-                  <span><strong>{activitySummary().activeDays}</strong><small>活跃天数</small></span>
-                  <span><strong>{activitySummary().currentStreak}</strong><small>当前连续</small></span>
-                  <span><strong>{activitySummary().longestStreak}</strong><small>最长连续</small></span>
-                </div>
-                <div class="qwb-activity-map">
-                  <div class="qwb-activity-scroll" aria-label="最近一年笔记活动热力图">
-                    <div class="qwb-activity-weekdays" aria-hidden="true"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>
-                    <div class="qwb-activity-grid">
-                      {#each activityCalendar() as cell (cell.date)}
-                        <span class={`level-${cell.level}`} class:out-of-range={!cell.inRange} title={`${cell.date} · ${cell.count} 次更新`} aria-label={`${cell.date}，${cell.count} 次更新`}></span>
-                      {/each}
-                    </div>
-                  </div>
-                  <div class="qwb-activity-legend"><small>少</small>{#each [0, 1, 2, 3, 4] as level}<i class={`level-${level}`}></i>{/each}<small>多</small></div>
-                </div>
               </div>
             {:else if item.widgetId === "tasks.timeline" || (item.widgetId === "view.timeline" && dataSource(item) === "tasks")}
               <div class="qwb-timeline">

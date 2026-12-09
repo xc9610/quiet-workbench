@@ -10,8 +10,7 @@
   } from "../domain/widget-data";
   import type { WorkbenchController, WorkbenchSnapshot } from "../ui/controller";
   import { EMPTY_SNAPSHOT } from "../ui/controller";
-  import TaskMonthView from "../ui/TaskMonthView.svelte";
-  import { matchesTaskStatus, type TaskCalendarDateMode, type TaskStatusFilter } from "../domain/task-calendar";
+  import { matchesTaskStatus, type TaskStatusFilter } from "../domain/task-calendar";
   import TaskItem from "../ui/TaskItem.svelte";
   import SearchableSelect from "../ui/SearchableSelect.svelte";
   import { compareTaskRows, groupTasks, matchesTaskList, searchTask, TASK_LIST_VIEWS,
@@ -20,8 +19,8 @@
   import { subscribeVisible } from "../ui/view-subscription";
   let shellEl: HTMLElement;
   export let controller: WorkbenchController;
-  export let initialView: "list" | "board" | "calendar" = "list";
-  export let onViewChange: (view: "list" | "board" | "calendar") => void = () => {};
+  export let initialView: "list" | "board" = "list";
+  export let onViewChange: (view: "list" | "board") => void = () => {};
 
   type BoardMode = "timeline" | "status";
   type ScopeFilter = TaskScope | "all";
@@ -57,10 +56,7 @@
   let mode: BoardMode = "timeline";
   let layout = initialView;
   let status: TaskStatusFilter = "all";
-  let calendarDateMode: TaskCalendarDateMode = "effective";
   let today = localDateKey(new Date());
-  let calendarMonth = today.slice(0, 7);
-  let calendarSelected = today;
   let listView: TaskListView = "today";
   let grouping: TaskGrouping = "section";
   let focused = false;
@@ -105,7 +101,7 @@
   $: today = (snapshot.scannedAt, localDateKey(new Date()));
   $: onViewChange(layout);
 
-  export function selectView(next: "list" | "board" | "calendar"): void {
+  export function selectView(next: "list" | "board"): void {
     layout = next;
     if (next === "list") status = "all";
     finishDrag();
@@ -282,18 +278,6 @@
     editReason = "";
   }
 
-  function completeTask(task: TaskRecord, completed: boolean): void {
-    void run(task, () => controller.updateTask(task, { completed }), completed ? "任务已完成" : "任务已恢复为未完成");
-  }
-
-  function cancelTask(task: TaskRecord): void {
-    void run(task, () => controller.updateTask(task, { cancelled: true }), "任务已取消，可恢复或撤销");
-  }
-
-  function restoreTask(task: TaskRecord): void {
-    void run(task, () => controller.updateTask(task, { cancelled: false, completed: false }), "任务已恢复为未完成");
-  }
-
   async function undo(): Promise<void> {
     if (busyKey) return;
     busyKey = "undo";
@@ -440,7 +424,7 @@
     <div>
       <span class="qwb-task-board-eyebrow">ASTERISM · TASKS · {ASTERISM_VERSION}</span>
       <h1>任务</h1>
-      <p>项目任务、客户行动和会议草稿 · 列表、看板与月历同步。</p>
+      <p>项目任务、客户行动和会议草稿 · 列表与看板同步。</p>
     </div>
     <div class="qwb-task-board-actions qwb-page-nav" role="toolbar" aria-label="Asterism 页面导航与任务看板操作">
       <span class:enabled={controller.settings.writesEnabled} class="qwb-task-board-write-state">
@@ -462,7 +446,6 @@
     <div class="qwb-task-board-segmented" role="group" aria-label="任务布局">
       <button class:active={layout === "list"} aria-pressed={layout === "list"} on:click={() => selectView("list")}>列表</button>
       <button class:active={layout === "board"} aria-pressed={layout === "board"} on:click={() => selectView("board")}>看板</button>
-      <button class:active={layout === "calendar"} aria-pressed={layout === "calendar"} on:click={() => selectView("calendar")}>月历</button>
     </div>
     <label>
       <span>来源</span>
@@ -522,8 +505,6 @@
         {/each}
       {/if}
     </main>
-  {:else if layout === "calendar"}
-    <TaskMonthView tasks={filteredTasks} writesEnabled={controller.settings.writesEnabled} busy={Boolean(busyKey)} {today} bind:month={calendarMonth} bind:selected={calendarSelected} bind:dateMode={calendarDateMode} onComplete={completeTask} onCancel={cancelTask} onRestore={restoreTask} onOpen={(path) => controller.openPath(path)} onEdit={beginPreferredEdit} onMigrate={beginMigration} onShowUndated={() => { selectView("board"); mode = "timeline"; }} />
   {:else}
   <main class="qwb-task-board-columns" class:status-mode={mode === "status"}>
     {#each columns as column (column.id)}

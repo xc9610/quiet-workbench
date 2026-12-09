@@ -46,3 +46,126 @@
   .qwb-task-board-list-nav { flex-wrap: wrap; overflow: visible; }
   .qwb-task-board-list-nav button { flex: 1 0 auto; }
 }
+
+/* Ensure TaskItem title never overflows horizontally in any container */
+.qwb-action-title {
+  width: 100%;
+  overflow: hidden;
+}
+
+.qwb-action-title > span,
+.qwb-action-title > small {
+  max-width: 100%;
+}
+
+/* Dedicated Kanban card layout: clean 2-row hierarchy, zero overlap, zero overflow */
+.qwb-task-board-card .qwb-action-item {
+  border-bottom: 0;
+  background: transparent;
+  container-type: normal;
+}
+
+.qwb-task-board-card .qwb-action-item:hover,
+.qwb-task-board-card .qwb-action-item.is-expanded {
+  background: transparent;
+}
+
+.qwb-task-board-card .qwb-action-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: start;
+  column-gap: 8px;
+  row-gap: 8px;
+  min-height: 0;
+  padding: 0;
+}
+
+.qwb-task-board-card .qwb-action-check {
+  min-width: 20px;
+  min-height: 20px;
+  padding-top: 2px;
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.qwb-task-board-card .qwb-action-restore {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: auto;
+  min-height: 22px;
+  padding: 2px 6px;
+  border: 1px solid var(--qwb-task-board-border);
+  border-radius: 6px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.qwb-task-board-card .qwb-action-title {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 0;
+  padding: 0;
+  gap: 3px;
+}
+
+.qwb-task-board-card .qwb-action-title > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-word;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.qwb-task-board-card .qwb-action-title > small {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qwb-task-board-card .qwb-action-date {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: start;
+  align-self: center;
+  max-width: calc(100% - 56px);
+  padding: 0;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qwb-task-board-card .qwb-plan-popover {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: end;
+  align-self: center;
+}
+
+.qwb-task-board-card .qwb-plan-popover > summary {
+  min-width: 0;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.qwb-task-board-card .qwb-action-detail {
+  padding: 10px 0 0;
+  margin-top: 8px;
+  border-top: 1px solid var(--qwb-task-board-border);
+}
+
+.qwb-task-board-card .qwb-action-fields {
+  grid-template-columns: 1fr;
+}

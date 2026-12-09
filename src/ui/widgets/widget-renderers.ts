@@ -5,7 +5,9 @@ import MemoWidget from "./MemoWidget.svelte";
 import ScheduleWidget from "./ScheduleWidget.svelte";
 import ProjectSummaryWidget from "./ProjectSummaryWidget.svelte";
 import RecentNotesWidget from "./RecentNotesWidget.svelte";
+import HeatmapWidget from "./HeatmapWidget.svelte";
 import {
+  heatmapProps,
   memoProps,
   recentNotesProps,
   scheduleProps,
@@ -21,7 +23,8 @@ const WIDGET_COMPONENTS = {
   memo: MemoWidget,
   schedule: ScheduleWidget,
   "project-summary": ProjectSummaryWidget,
-  "recent-notes": RecentNotesWidget
+  "recent-notes": RecentNotesWidget,
+  heatmap: HeatmapWidget
 } as const;
 
 /** One lookup for every migrated widget: the host no longer branches per id. */
@@ -32,7 +35,8 @@ export function resolveWidgetRender(item: LayoutItem, ctx: WidgetRenderContext) 
     : kind === "memo" ? memoProps(ctx)
       : kind === "schedule" ? scheduleProps(ctx)
         : kind === "recent-notes" ? recentNotesProps(ctx)
-          : summaryProps(ctx);
+          : kind === "heatmap" ? heatmapProps(ctx)
+            : summaryProps(ctx);
   // kind, component and props always match; widen them so the host can spread props generically.
   return {
     kind,

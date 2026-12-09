@@ -295,3 +295,16 @@
   background: var(--qwb-accent-wash-strong, var(--background-modifier-hover));
   color: var(--text-accent);
 }
+
+/* Clickable Hero Metrics */
+.qwb-hero-metric-btn {
+  text-align: left;
+  height: auto !important;
+  box-shadow: none !important;
+  transition: border-color 120ms ease, transform 120ms ease, background-color 120ms ease;
+}
+
+.qwb-hero-metric-btn:hover {
+  border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--qwb-line-soft));
+  transform: translateY(-1px);
+}

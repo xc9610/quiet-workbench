@@ -18,6 +18,13 @@
   let open = false;
   let cursor = 0;
   let rootEl: HTMLElement;
+  let inputEl: HTMLInputElement;
+
+  export function focus(): void {
+    inputEl?.focus();
+    inputEl?.select();
+    open = true;
+  }
 
   function obsidianIcon(node: HTMLElement, name: string) {
     setIcon(node, name);
@@ -129,9 +136,10 @@
   <div class="qwb-hero-search qwb-hero-search-live" class:is-open={open && query.trim().length > 0}>
     <i use:obsidianIcon={"search"} aria-hidden="true"></i>
     <input
+      bind:this={inputEl}
       type="search"
       bind:value={query}
-      placeholder="快速检索项目、客户、会议、任务或近期笔记……"
+      placeholder="按 / 快速检索项目、客户、会议、任务或近期笔记……"
       aria-label="快速检索"
       on:focus={() => (open = true)}
       on:input={() => { open = true; cursor = 0; }}

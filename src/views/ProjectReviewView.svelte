@@ -309,6 +309,22 @@
     }
   }
 
+  async function undo(): Promise<void> {
+    if (busy) return;
+    busy = true;
+    message = "";
+    try {
+      const receipt = await controller.undoLastTransaction();
+      messageTone = "ok";
+      message = receipt ? "已撤销上一次写入。" : "当前没有可撤销的操作。";
+    } catch (error) {
+      messageTone = "error";
+      message = error instanceof Error ? error.message : String(error);
+    } finally {
+      busy = false;
+    }
+  }
+
   onMount(() => {
     // Like the other pages, only recompute review evidence while this page is actually visible.
     const subscription = subscribeVisible(controller, shellEl, (next) => {
@@ -338,6 +354,7 @@
       <button class="icon-button" title="上下文侧栏" aria-label="打开上下文侧栏" on:click={() => controller.openContextPanel()}><i use:obsidianIcon={"panel-right-open"}></i></button>
       <span class="qwb-page-nav-divider" aria-hidden="true"></span>
       <button class="icon-button" title="刷新证据" aria-label="刷新证据" disabled={busy} on:click={refresh}><i use:obsidianIcon={"refresh-cw"}></i></button>
+      <button class="icon-button" title="撤销上一次操作" aria-label="撤销上一次操作" disabled={busy || !controller.settings.writesEnabled || !snapshot.lastReceipt} on:click={undo}><i use:obsidianIcon={"undo-2"}></i></button>
     </div>
   </header>
 
@@ -523,19 +540,19 @@
   button { color: inherit; box-shadow: none !important; }
   .review-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 25px 28px; border: 1px solid var(--review-line); border-radius: 20px; background: var(--background-secondary); }
   .eyebrow { display: block; color: var(--text-accent); font-size: 11px; font-weight: 800; letter-spacing: .16em; }
-  .review-heading h1 { margin: 9px 0 4px; font-size: clamp(34px, 4vw, 56px); line-height: 1; letter-spacing: -.045em; }
-  .review-heading p { margin: 0; color: var(--text-muted); font-size: 15px; }
+  .review-heading h1 { margin: 6px 0 3px; font-size: clamp(26px, 3vw, 38px); line-height: 1.05; letter-spacing: -.035em; }
+  .review-heading p { margin: 0; color: var(--text-muted); font-size: 13px; }
   .review-header-actions { display: flex; align-items: center; gap: 8px; }
   .write-state { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 13px; border: 1px solid var(--review-line); border-radius: 999px; background: var(--background-primary); color: var(--text-muted); font-size: 12px; font-weight: 700; }
   .write-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); }
   .write-state.enabled i { background: var(--color-green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-green) 14%, transparent); }
   .icon-button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--review-line); border-radius: 11px; background: var(--background-primary); cursor: pointer; }
   .icon-button i, .review-card > header > span, .project-actions i { width: 17px; height: 17px; }
-  .review-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
-  .review-summary > div { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 10px; min-height: 50px; padding: 8px 15px; border: 1px solid var(--review-line); border-radius: 13px; background: var(--background-secondary); }
-  .review-summary span { width: 17px; height: 17px; color: var(--text-accent); }
-  .review-summary b { font-size: 20px; }
-  .review-summary small { color: var(--text-muted); }
+  .review-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 14px; }
+  .review-summary > div { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border: 1px solid var(--review-line); border-radius: 999px; background: var(--background-secondary); }
+  .review-summary span { width: 14px; height: 14px; color: var(--text-accent); }
+  .review-summary b { font-size: 14px; }
+  .review-summary small { color: var(--text-muted); font-size: 12px; }
   .review-message { margin: 10px 0; padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--color-green) 35%, var(--review-line)); border-radius: 12px; background: color-mix(in srgb, var(--color-green) 8%, var(--background-secondary)); }
   .review-message.error { border-color: color-mix(in srgb, var(--color-red) 40%, var(--review-line)); background: color-mix(in srgb, var(--color-red) 8%, var(--background-secondary)); }
   .review-layout { display: grid; grid-template-columns: minmax(280px, 310px) minmax(0, 1fr); gap: 18px; align-items: start; }
@@ -573,7 +590,6 @@
   .project-badges span.attention { color: var(--color-orange); }
   .project-badges span.risk { color: var(--color-red); }
   .project-actions { display: flex; align-items: flex-start; gap: 6px; }
-  .project-title-animal { margin-right: 9px; font-size: .85em; }
   .project-actions button { display: inline-flex; align-items: center; gap: 6px; height: auto !important; min-height: 36px; padding: 0 11px; border: 1px solid var(--review-line); border-radius: 9px; background: var(--background-primary); font-size: 12px; font-weight: 700; cursor: pointer; }
   .project-actions .ai-action { border-color: color-mix(in srgb, var(--review-accent) 42%, var(--review-line)); color: var(--text-accent); }
   .spinning { animation: review-spin .9s linear infinite; }
