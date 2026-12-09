@@ -405,7 +405,6 @@
   <header class="review-header qwb-ambient-surface" data-phase={dayPhase}>
     <div class="review-header-top">
       <div class="review-heading">
-        <span class="eyebrow">ASTERISM · PROJECT REVIEW</span>
         <h1>项目审阅</h1>
         <p>看清事实，调整项目，然后继续下一项。</p>
       </div>
@@ -610,16 +609,16 @@
   button, input { font: inherit; }
   button { color: inherit; box-shadow: none !important; }
   .review-header { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; margin-bottom: 14px; border-radius: 16px; }
-  .eyebrow { display: block; color: var(--text-accent); font-size: 10px; font-weight: 750; letter-spacing: .14em; }
-  .review-heading h1 { margin: 4px 0 3px; font-size: clamp(21px, 2.2vw, 26px); font-weight: 680; line-height: 1.2; letter-spacing: -.025em; }
-  .review-heading p { margin: 0; color: var(--text-muted); font-size: 12.5px; }
+  .review-heading { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; min-width: 0; }
+  .review-heading h1 { margin: 0; font-size: clamp(20px, 2.2vw, 25px); font-weight: 680; line-height: 1.2; letter-spacing: -.02em; }
+  .review-heading p { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.4; }
+  .review-header-top { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; }
   .review-header-actions { display: flex; align-items: center; gap: 6px; }
   .write-state { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--review-line); border-radius: 999px; background: var(--background-primary); color: var(--text-muted); font-size: 12px; font-weight: 700; }
   .write-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); }
   .write-state.enabled i { background: var(--color-green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-green) 14%, transparent); }
   .icon-button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--review-line); border-radius: 9px; background: var(--background-primary); cursor: pointer; }
   .icon-button i, .review-card > header > span, .project-actions i { width: 17px; height: 17px; }
-  .review-header-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
   .review-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
   .review-summary > div { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border: 1px solid var(--review-line); border-radius: 999px; background: color-mix(in srgb, var(--background-primary) 72%, transparent); }
   .review-summary span { width: 14px; height: 14px; color: var(--text-accent); }
