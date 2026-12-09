@@ -500,6 +500,64 @@ describe("project tasks and meeting migration", () => {
     await expect(tasks.update(refreshed, { cancelled: true, completed: true })).rejects.toThrow("cannot be completed and cancelled");
   });
 
+  it("moves a task block and preserves dates, notes, children, old anchors and undo", async () => {
+    const vault = new MemoryVault();
+    const source = "## 待办\n### 交付\n- [ ] 写方案 ⏳ 2026-10-11 📅 2026-10-20 ^parent\n  备注：保留正文\n  - [ ] 核对材料 ^child\n\n- [ ] 另一个行动 ^other\n";
+    const target = "## 任务\n- [ ] 原有行动 ^existing\n";
+    vault.seed("projects/a.md", source);
+    vault.seed("projects/b.md", target);
+    const executor = new WriteTransactionExecutor(vault);
+    const tasks = new ProjectTaskService(vault, executor);
+    const current = parseSingleTask(source, "projects/a.md", "project");
+    expect(current.heading).toBe("交付");
+    const receipt = await tasks.moveTask(current, "projects/b.md");
+    expect(receipt.status).toBe("committed");
+    const moved = await vault.read("projects/b.md");
+    expect(moved).toContain("写方案 ⏳ 2026-10-11 📅 2026-10-20");
+    expect(moved).toMatch(/ {2}备注：保留正文\n {2}- \[ \] 核对材料 \^qwb-move-/u);
+    expect(moved).toContain("原有行动 ^existing");
+    expect(moved).not.toContain("## 待办");
+    const left = await vault.read("projects/a.md");
+    expect(left).toMatch(/已调整归属：\[\[projects\/b#\^qwb-move-[^|]+\|查看任务\]\] \^parent/u);
+    expect(left).not.toContain("核对材料");
+    expect(left).toMatch(/查看子项\]\] \^child/u);
+    expect(parseMarkdown(left).tasks).toHaveLength(1);
+    expect((await executor.undo(receipt.id)).status).toBe("committed");
+    expect(await vault.read("projects/a.md")).toBe(source);
+    expect(await vault.read("projects/b.md")).toBe(target);
+  });
+
+  it("rolls back the target when moving cannot replace the source", async () => {
+    const vault = new MemoryVault();
+    const source = "## 待办\n- [ ] 行动 ^move\n";
+    const target = "## 待办\n";
+    vault.seed("projects/a.md", source);
+    vault.seed("projects/b.md", target);
+    vault.failWrite.add("projects/a.md");
+    const tasks = new ProjectTaskService(vault, new WriteTransactionExecutor(vault));
+    const receipt = await tasks.moveTask(parseSingleTask(source, "projects/a.md", "project"), "projects/b.md");
+    expect(receipt.status).toBe("rolled-back");
+    expect(await vault.read("projects/a.md")).toBe(source);
+    expect(await vault.read("projects/b.md")).toBe(target);
+  });
+
+  it("refuses stale moves, previously moved copies and unconfirmed meeting actions", async () => {
+    const vault = new MemoryVault();
+    const source = "## 待办\n- [ ] 行动 ^move\n  - [ ] 子任务 ^child\n";
+    vault.seed("projects/a.md", source);
+    vault.seed("projects/b.md", "## 待办\n");
+    const executor = new WriteTransactionExecutor(vault);
+    const tasks = new ProjectTaskService(vault, executor);
+    const current = parseSingleTask(source, "projects/a.md", "project");
+    await tasks.moveTask(current, "projects/b.md");
+    vault.seed("projects/a.md", source);
+    await expect(tasks.moveTask(current, "projects/b.md")).rejects.toThrow("已有同名任务块");
+    expect(await vault.read("projects/a.md")).toBe(source);
+    await expect(tasks.moveTask({ ...current, scope: "meeting-draft" }, "projects/b.md")).rejects.toThrow("需先确认归属");
+    vault.seed("projects/a.md", source.replace("行动", "已修改"));
+    await expect(tasks.moveTask(current, "projects/b.md")).rejects.toBeInstanceOf(RevisionConflictError);
+  });
+
   it("keeps Tasks start dates separate from scheduled dates", async () => {
     const vault = new MemoryVault();
     vault.seed("projects/a.md", "## 待办\n- [ ] 写方案 🛫 2026-10-01 📅 2026-10-20 ^start-1");

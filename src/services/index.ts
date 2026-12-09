@@ -9,7 +9,6 @@ export * from "./project-review-service";
 export * from "./project-note-enhancer";
 export * from "./task-service";
 export * from "./tasks-api-adapter";
-export * from "./full-calendar-adapter";
 export * from "./template-service";
 export * from "./transaction-service";
 export * from "./vault-port";

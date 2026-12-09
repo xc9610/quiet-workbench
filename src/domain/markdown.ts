@@ -137,6 +137,7 @@ export function parseTasks(
   const tasks: ParsedTask[] = [];
   let fenced = false;
   let currentSection = "";
+  let currentHeading = "";
   const allowedHeadings = options.headings?.map((heading) => heading.trim()).filter(Boolean);
   for (let index = 0; index < lines.length; index += 1) {
     const raw = lines[index] ?? "";
@@ -148,8 +149,15 @@ export function parseTasks(
     const headingMatch = raw.match(/^(#{1,6})\s+(.+?)\s*$/u);
     if (headingMatch) {
       const level = headingMatch[1]?.length ?? 0;
-      if (level === 1) currentSection = "";
-      else if (level === 2) currentSection = headingMatch[2]?.trim() ?? "";
+      if (level === 1) {
+        currentSection = "";
+        currentHeading = "";
+      } else if (level === 2) {
+        currentSection = headingMatch[2]?.trim() ?? "";
+        currentHeading = "";
+      } else {
+        currentHeading = headingMatch[2]?.trim() ?? "";
+      }
       continue;
     }
     if (allowedHeadings?.length && !allowedHeadings.includes(currentSection)) continue;
@@ -174,6 +182,7 @@ export function parseTasks(
       start: taskBody.match(START_PATTERN)?.[1],
       priority,
       blockId,
+      heading: currentHeading || undefined,
       sourceName: options.sourceName,
       revision,
       migrated: /<!--\s*quiet-workbench:migrated\b[\s\S]*?-->/u.test(raw),

@@ -57,15 +57,30 @@ describe("calendar entry responsibilities", () => {
     expect(entries.find((entry) => entry.kind === "event")?.time).toBe("10:00–10:30");
   });
 
-  it("prefers the linked meeting note when Full Calendar contains the same event", () => {
+  it("prefers the linked meeting note when remote calendar contains the same event by title or external_uid", () => {
     const entries = buildScheduleEntries(
       [],
-      [{ path: "会议/评审.md", name: "客户评审", due: "2026-09-02", startTime: "09:00" }],
-      [{ id: "external", date: "2026-09-02", title: "客户评审", startTime: "09:00", allDay: false, isTask: false, completed: false }]
+      [
+        { path: "会议/评审.md", name: "客户评审", due: "2026-09-02", startTime: "09:00" },
+        { path: "会议/热控复盘.md", name: "热控专项纪要", due: "2026-09-03", externalUid: "feishu-uid-999" }
+      ],
+      [
+        { id: "external", date: "2026-09-02", title: "客户评审", startTime: "09:00", allDay: false, isTask: false, completed: false },
+        { id: "feishu-evt", date: "2026-09-03", title: "热控评审会（飞书原标题）", calendarName: "飞书", startTime: "14:00", endTime: "15:00", allDay: false, isTask: false, completed: false, externalUid: "feishu-uid-999", color: "#0D9488", location: "飞书会议" }
+      ]
     );
 
-    expect(entries).toHaveLength(1);
+    expect(entries).toHaveLength(2);
     expect(entries[0]).toMatchObject({ kind: "meeting", path: "会议/评审.md", time: "09:00" });
+    expect(entries[1]).toMatchObject({
+      kind: "meeting",
+      path: "会议/热控复盘.md",
+      title: "热控专项纪要",
+      time: "14:00–15:00",
+      externalUid: "feishu-uid-999",
+      color: "#0D9488",
+      location: "飞书会议"
+    });
   });
 
   it("groups only the configured agenda horizon and sorts timed entries first", () => {

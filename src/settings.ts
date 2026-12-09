@@ -1,16 +1,33 @@
 import type { LayoutSchema, SidebarProfileId } from "./core/types";
 import { DEFAULT_HERO_SETTINGS, type HeroCopySettings } from "./core/hero-copy";
 import { DEFAULT_SIDEBAR_PROFILES } from "./core/sidebar-context";
+import type { RemoteCalendarSource } from "./calendar/model/event";
 
-export type AppearanceMode = "clear" | "journal";
+export type HeroShortcutKind = "builtin" | "command" | "note";
+
+export interface HeroShortcut {
+  id: string;
+  label: string;
+  icon: string;
+  kind: HeroShortcutKind;
+  target: string;
+  enabled?: boolean;
+}
+
+export const DEFAULT_HERO_SHORTCUTS: HeroShortcut[] = [
+  { id: "task-board", label: "任务看板", icon: "list-todo", kind: "builtin", target: "task-board", enabled: true },
+  { id: "project-review", label: "项目审阅", icon: "clipboard-check", kind: "builtin", target: "project-review", enabled: true },
+  { id: "calendar", label: "完整日程", icon: "calendar-days", kind: "builtin", target: "calendar", enabled: true },
+  { id: "sticky-note", label: "悬浮便签", icon: "sticky-note", kind: "builtin", target: "sticky-note", enabled: true },
+  { id: "context-panel", label: "上下文侧栏", icon: "panel-right-open", kind: "builtin", target: "context-panel", enabled: true }
+];
 
 export interface QuietWorkbenchSettings {
   writesEnabled: boolean;
   openWorkbenchOnStartup: boolean;
-  appearanceMode: AppearanceMode;
-  companionName: string;
   workspaceLabel: string;
-  heroBackgroundMode: "animal" | "classic";
+  heroShortcuts: HeroShortcut[];
+  pinnedNotes: string[];
   projectAnimals: Record<string, string>;
   projectFolder: string;
   clientFolder: string;
@@ -33,27 +50,20 @@ export interface QuietWorkbenchSettings {
   orderedGridVersion: number;
   legacyPositionedLayouts: LayoutSchema[];
   transactionLimit: number;
-  /** Full Calendar public API access token. Stored in local plugin settings, never in Markdown. */
-  fullCalendarAccessToken: string;
-}
-
-export function defaultCompanionForVault(vaultName: string): { name: string; label: string; title: string; subtitle: string } | undefined {
-  if (vaultName === "Asterism") {
-    return { name: "卡皮", label: "工作库", title: "卡皮在这儿", subtitle: "先看清下一步，再把分散的信息带回项目。" };
-  }
-  if (vaultName === "Obsidian") {
-    return { name: "慢慢", label: "私人库", title: "慢慢来，看看今天", subtitle: "日记、健康和生活，按自己的节奏整理。" };
-  }
-  return undefined;
+  /** Built-in CalDAV / ICS remote calendar sources (non-sensitive metadata only; passwords live in app.secretStorage). */
+  remoteCalendars: RemoteCalendarSource[];
+  /** Enable pre-meeting desktop reminders for timed calendar events. */
+  calendarRemindersEnabled: boolean;
+  /** Minutes before event start to show a reminder notice. */
+  calendarReminderMinutes: number;
 }
 
 export const DEFAULT_SETTINGS: QuietWorkbenchSettings = {
   writesEnabled: false,
   openWorkbenchOnStartup: true,
-  appearanceMode: "clear",
-  companionName: "",
   workspaceLabel: "",
-  heroBackgroundMode: "animal",
+  heroShortcuts: structuredClone(DEFAULT_HERO_SHORTCUTS),
+  pinnedNotes: [],
   projectAnimals: {},
   projectFolder: "10_业务_Business/02_项目_Projects",
   clientFolder: "10_业务_Business/01_客户_Clients",
@@ -63,7 +73,7 @@ export const DEFAULT_SETTINGS: QuietWorkbenchSettings = {
   knowledgeFolder: "20_技术_Technology",
   formalKnowledgeFolder: "20_技术_Technology/90_待整理_Inbox",
   knowledgeTemplate: "",
-  memoPath: "40_管理_Management/01_工作_Work/Asterism 速记.md",
+  memoPath: "00_工作台_Home/01_捕获_Inbox/Asterism 速记.md",
   templates: {
     project: "40_管理_Management/03_模板_Templates/TP 项目记录 v3.md",
     client: "40_管理_Management/03_模板_Templates/TP 客户记录 v2.md",
@@ -92,5 +102,7 @@ export const DEFAULT_SETTINGS: QuietWorkbenchSettings = {
   orderedGridVersion: 0,
   legacyPositionedLayouts: [],
   transactionLimit: 50,
-  fullCalendarAccessToken: ""
+  remoteCalendars: [],
+  calendarRemindersEnabled: true,
+  calendarReminderMinutes: 10
 };

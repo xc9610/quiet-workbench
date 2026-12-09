@@ -76,6 +76,7 @@ function context(patch: Partial<WidgetRenderContext> = {}): WidgetRenderContext 
     priorityLabel: () => "普通",
     onSearch: vi.fn(),
     onCompleteTask: vi.fn(),
+    onUpdateTask: vi.fn(),
     onOpenPath: vi.fn(),
     onOpenYolo: vi.fn(),
     onMigrateTask: vi.fn(),
@@ -122,11 +123,13 @@ describe("widget render registry", () => {
     expect(widgetRenderKind(item({ widgetId: "core.calendar" }), "tasks", "")).toBe("schedule");
     expect(widgetRenderKind(item({ widgetId: "projects.summary" }), "projects", "")).toBe("project-summary");
     expect(widgetRenderKind(item({ widgetId: "view.detail" }), "projects", "")).toBe("project-summary");
+    expect(widgetRenderKind(item({ widgetId: "view.recent-notes" }), "mixed", "")).toBe("recent-notes");
   });
 
   it("leaves variant and legacy branches to the host", () => {
     expect(widgetRenderKind(item({ widgetId: "view.list" }), "projects", "")).toBeUndefined();
     expect(widgetRenderKind(item({ widgetId: "view.list" }), "tasks", "project-matrix")).toBeUndefined();
+    expect(widgetRenderKind(item({ widgetId: "view.list", presetId: "tasks.today-focus" }), "tasks", "")).toBeUndefined();
     expect(widgetRenderKind(item({ widgetId: "tasks.today" }), "tasks", "")).toBeUndefined();
     expect(widgetRenderKind(item({ widgetId: "core.diagnostics" }), "tasks", "")).toBeUndefined();
   });

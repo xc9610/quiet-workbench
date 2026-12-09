@@ -15,3 +15,283 @@
 @media (pointer: coarse) {
   .qwb-task-row .qwb-row-action, .qwb-widget-controls button { min-width: 44px; min-height: 44px; }
 }
+
+/* Inline Hero Quick Search */
+.qwb-hero-search-live {
+  padding: 5px 8px 5px 12px;
+  cursor: text;
+}
+
+.qwb-hero-search-live input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 13px;
+  outline: none;
+  box-shadow: none;
+}
+
+.qwb-hero-search-live input::placeholder {
+  color: var(--text-muted);
+}
+
+.qwb-hero-search-omni {
+  padding: 4px 8px;
+  border: 1px solid var(--qwb-line-soft);
+  border-radius: 7px;
+  background: var(--qwb-surface-1);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.qwb-hero-search-omni:hover {
+  border-color: var(--interactive-accent);
+  color: var(--text-normal);
+}
+
+.qwb-hero-search-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 340px;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--qwb-line-strong);
+  border-radius: 12px;
+  background: var(--background-primary);
+  box-shadow: 0 14px 36px rgb(0 0 0 / 18%);
+}
+
+.qwb-hero-search-hit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  box-shadow: none;
+}
+
+.qwb-hero-search-hit.is-active,
+.qwb-hero-search-hit:hover {
+  background: var(--background-modifier-hover);
+}
+
+.qwb-search-badge {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--qwb-accent-wash);
+  color: var(--text-accent);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.qwb-hero-search-hit-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.qwb-hero-search-hit-body strong {
+  overflow: hidden;
+  color: var(--text-normal);
+  font-size: 13px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qwb-hero-search-hit-body small {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qwb-hero-search-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* Saved Focus Views */
+.qwb-focus-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.qwb-focus-view-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--qwb-line-soft);
+  border-radius: 999px;
+  background: var(--qwb-surface-1);
+  overflow: hidden;
+}
+
+.qwb-focus-view-chip button {
+  padding: 3px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 11px;
+  box-shadow: none;
+}
+
+.qwb-focus-view-chip .qwb-focus-view-del {
+  padding: 3px 6px 3px 2px;
+  color: var(--text-faint);
+}
+
+.qwb-focus-view-chip .qwb-focus-view-del:hover {
+  color: var(--text-error);
+}
+
+.qwb-focus-view-add {
+  padding: 3px 8px;
+  border: 1px dashed var(--qwb-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  box-shadow: none;
+}
+
+.qwb-focus-view-add:hover {
+  border-color: var(--interactive-accent);
+  color: var(--text-normal);
+}
+
+.qwb-focus-view-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.qwb-focus-view-form input {
+  width: 112px;
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.qwb-focus-view-form button {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+/* Pinned & Recent Notes Widget */
+.qwb-recent-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qwb-recent-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.qwb-recent-heading {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-faint);
+  padding: 0 4px 2px;
+}
+
+.qwb-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+}
+
+.qwb-recent-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.qwb-recent-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  box-shadow: none;
+}
+
+.qwb-recent-open strong {
+  overflow: hidden;
+  color: var(--text-normal);
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qwb-recent-open small {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qwb-recent-pin {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faint);
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+.qwb-recent-row:hover .qwb-recent-pin,
+.qwb-recent-pin.is-active {
+  opacity: 1;
+}
+
+.qwb-recent-pin.is-active {
+  color: var(--text-accent);
+}
+
+.qwb-cal-page-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.qwb-cal-icon-btn.is-current {
+  background: var(--qwb-accent-wash-strong, var(--background-modifier-hover));
+  color: var(--text-accent);
+}

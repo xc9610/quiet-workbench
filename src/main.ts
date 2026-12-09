@@ -3,6 +3,7 @@ import { isProjectAnimalId } from "./ui/project-animals";
 import {
   addIcon,
   Notice,
+  Platform,
   Plugin,
   TAbstractFile,
   TFile,
@@ -28,7 +29,6 @@ import {
   ObsidianVaultAdapter,
   ProjectReviewService,
   ProjectTaskService,
-  FullCalendarAdapter,
   TasksApiAdapter,
   TemplateService,
   TransactionJournal,
@@ -36,7 +36,6 @@ import {
   contentRevision,
   normalizeVaultPath,
   type DetailedTransactionReceipt,
-  type FullCalendarPluginAccess,
   type LegacyTransactionJournalData,
   type TransactionJournalData,
   type KnowledgePublicationInput,
@@ -45,9 +44,20 @@ import {
   type TasksApiV1,
   type VaultPort
 } from "./services";
+import {
+  CalendarReminderScheduler,
+  CalendarSyncService,
+  ObsidianCalendarSecretStore,
+  type CalendarCacheFile,
+  type CalendarEventRecord,
+  type CalendarEventSummary,
+  type DiscoveredCalendarCollection,
+  type RemoteCalendarSource
+} from "./calendar";
+import { obsidianHttpTransport } from "./calendar/sync/obsidian-transport";
+import { CalendarConfigModal } from "./calendar/ui/CalendarConfigModal";
 import { isTasksApiV1 } from "./services/tasks-api-adapter";
-import { DEFAULT_SETTINGS, defaultCompanionForVault, type QuietWorkbenchSettings } from "./settings";
-import { CAPYBARA_ICON_ID, CAPYBARA_ICON_SVG, SLOTH_ICON_ID, SLOTH_ICON_SVG, companionIconName } from "./ui/companion-art";
+import { DEFAULT_HERO_SHORTCUTS, DEFAULT_SETTINGS, type HeroShortcut, type QuietWorkbenchSettings } from "./settings";
 import { setFrontmatterFields } from "./domain/frontmatter-writer";
 import { appendQuickMemoContent, normalizeQuickMemoEntry, recentQuickMemoEntries } from "./domain/memo";
 import { renderNoteMarkdown } from "./domain/note";
@@ -68,6 +78,7 @@ import type {
   CreateNoteInput,
   DiagnosticItem,
   EntitySummary,
+  RecentNoteSummary,
   WorkbenchController,
   WorkbenchSnapshot
 } from "./ui/controller";
@@ -88,6 +99,15 @@ import {
   PROJECT_REVIEW_VIEW_TYPE,
   ProjectReviewItemView
 } from "./views/ProjectReviewItemView";
+import {
+  ASTERISM_CALENDAR_VIEW_TYPE,
+  AsterismCalendarView
+} from "./views/AsterismCalendarView";
+import {
+  STICKY_NOTE_VIEW_TYPE,
+  StickyNoteView
+} from "./views/StickyNoteView";
+import { loadStickyWindowState } from "./sticky/window-controller";
 
 type JournalData = TransactionJournalData | LegacyTransactionJournalData;
 
@@ -98,20 +118,20 @@ interface PersistedPluginData extends Partial<QuietWorkbenchSettings> {
 }
 
 const JOURNAL_FILE = "transaction-journal.json";
+const CALENDAR_CACHE_FILE = "calendar-cache.json";
 
-const CURRENT_SETTINGS_SCHEMA_VERSION = 10;
+const CURRENT_SETTINGS_SCHEMA_VERSION = 12;
 const LEGACY_MEMO_PATHS = new Set([
   "40_管理_Management/01_工作_Work/Workbench速记.md",
   "40_管理_Management/01_工作_Work/Quiet Workbench 速记.md"
 ]);
 const ASTERISM_ICON_ID = "asterism-mark";
+// Native 100x100 Obsidian icon coordinate space with bold silhouette for 16-18px Ribbon legibility.
 const ASTERISM_ICON_SVG = `
-  <g transform="scale(4.1666667)">
-    <path d="M6.4 2.6 7.45 5.45 10.3 6.5 7.45 7.55 6.4 10.4 5.35 7.55 2.5 6.5 5.35 5.45Z" fill="currentColor" stroke="none" />
-    <path d="M17.7 3.1 18.45 5.15 20.5 5.9 18.45 6.65 17.7 8.7 16.95 6.65 14.9 5.9 16.95 5.15Z" fill="currentColor" stroke="none" />
-    <path d="M15.15 12.2 16.45 15.65 19.9 16.95 16.45 18.25 15.15 21.7 13.85 18.25 10.4 16.95 13.85 15.65Z" fill="currentColor" stroke="none" />
-    <path d="M8.35 8.45 12.65 13.35M16.95 8.55 15.95 12.65" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" opacity="0.72" />
-  </g>
+  <path d="M44 10 L53.5 34.5 L78 44 L53.5 53.5 L44 78 L34.5 53.5 L10 44 L34.5 34.5 Z" fill="currentColor" stroke="none" />
+  <path d="M79 12 L83.5 23.5 L95 28 L83.5 32.5 L79 44 L74.5 32.5 L63 28 L74.5 23.5 Z" fill="currentColor" stroke="none" />
+  <circle cx="77" cy="76" r="9.5" fill="currentColor" stroke="none" />
+  <path d="M56 36 L71 30 M56 57 L70 70" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" />
 `;
 
 class ObsidianDiagnosticReader implements DiagnosticVaultReader {
@@ -158,7 +178,9 @@ export class PluginWorkbenchController implements WorkbenchController {
   private readonly journal: TransactionJournal;
   private readonly transactions: WriteTransactionExecutor;
   private readonly tasks: ProjectTaskService;
-  private readonly fullCalendar: FullCalendarAdapter;
+  private readonly calendarSecrets: ObsidianCalendarSecretStore;
+  private readonly calendarSync: CalendarSyncService;
+  private readonly calendarReminders: CalendarReminderScheduler;
   private readonly projectReviews: ProjectReviewService;
   private readonly meetingMigrations: MeetingMigrationService;
   private readonly knowledgePublications: KnowledgePublicationPlanner;
@@ -240,15 +262,27 @@ export class PluginWorkbenchController implements WorkbenchController {
       this.transactions,
       new TasksApiAdapter(() => resolveTasksApi(plugin))
     );
-    this.fullCalendar = new FullCalendarAdapter({
-      resolvePlugin: () => resolveFullCalendarPlugin(plugin),
-      getToken: () => plugin.settings.fullCalendarAccessToken,
-      saveToken: async (token) => {
-        plugin.settings.fullCalendarAccessToken = token;
-        await plugin.saveSettings();
+    this.calendarSecrets = new ObsidianCalendarSecretStore(plugin.app);
+    this.calendarSync = new CalendarSyncService({
+      getSources: () => plugin.settings.remoteCalendars ?? [],
+      secrets: this.calendarSecrets,
+      cache: {
+        read: () => plugin.loadCalendarCache(),
+        write: (cache) => plugin.saveCalendarCache(cache)
       },
-      executeOpenCommand: () => executeFullCalendarOpenCommand(plugin)
+      transport: obsidianHttpTransport
     });
+    this.calendarReminders = new CalendarReminderScheduler({
+      notify: (event, minutesBefore) => {
+        const when = minutesBefore <= 0 ? "即将开始" : `${minutesBefore} 分钟后开始`;
+        new Notice(`日程提醒：${event.title}（${event.startTime ?? ""}，${when}）`, 10_000);
+      }
+    });
+    this.calendarReminders.start(
+      () => this.current.calendar.detailedEvents ?? [],
+      () => plugin.settings.calendarReminderMinutes ?? 10,
+      () => plugin.settings.calendarRemindersEnabled !== false
+    );
     this.projectReviews = new ProjectReviewService(this.vaultPort, this.transactions);
     this.meetingMigrations = new MeetingMigrationService(this.vaultPort, this.transactions);
     this.knowledgePublications = new KnowledgePublicationPlanner(this.vaultPort);
@@ -286,8 +320,8 @@ export class PluginWorkbenchController implements WorkbenchController {
       batch.full ? this.index.scan() : this.refreshIndexPaths(batch.paths),
       batch.full || batch.diagnostics ? this.diagnostics.run(this.plugin.settings) : Promise.resolve(undefined),
       batch.full || batch.memo ? this.readQuickMemo() : Promise.resolve(previous.memo),
-      batch.full || batch.activity ? this.readActivity() : Promise.resolve(previous.activity),
-      batch.full || batch.calendar ? this.fullCalendar.snapshot(calendarRange.start, calendarRange.end) : Promise.resolve(previous.calendar)
+      batch.full || batch.activity ? this.readActivityAndRecent() : Promise.resolve({ activity: previous.activity, recentNotes: previous.recentNotes ?? [] }),
+      batch.full || batch.calendar ? this.calendarSync.snapshot(calendarRange.start, calendarRange.end) : Promise.resolve(previous.calendar)
     ]);
     if (this.disposed) return;
     // Only a failure of the index scan itself is fatal. Unreadable single files and failing
@@ -302,10 +336,12 @@ export class PluginWorkbenchController implements WorkbenchController {
     };
     const report = settled(reportResult, undefined, "refresh.diagnostics", "诊断未完成");
     const memo = settled(memoResult, previous.memo, "refresh.memo", "速记读取失败");
-    const activity = settled(activityResult, previous.activity, "refresh.activity", "活动统计读取失败");
+    const activityBundle = settled(activityResult, { activity: previous.activity, recentNotes: previous.recentNotes ?? [] }, "refresh.activity", "活动统计读取失败");
+    const activity = activityBundle.activity;
+    const recentNotes = activityBundle.recentNotes;
     const calendar = settled(calendarResult, previous.calendar, "refresh.calendar", "日程读取失败");
     if ((batch.full || batch.calendar) && calendarResult.status === "fulfilled") this.refreshedDay = formatDate(new Date(), "YYYY-MM-DD");
-    const transient = (id: string) => id === "memo.path" || id === "full-calendar.api" || id.startsWith("index.") || id.startsWith("refresh.");
+    const transient = (id: string) => id === "memo.path" || id === "calendar.sync" || id.startsWith("index.") || id.startsWith("refresh.");
     const diagnostics: DiagnosticItem[] = report ? report.items.map((item) => ({
       id: item.id,
       label: item.title,
@@ -329,11 +365,11 @@ export class PluginWorkbenchController implements WorkbenchController {
         status: "warning"
       });
     }
-    if (calendar.state === "error") {
+    if (calendar.state === "error" || calendar.error) {
       diagnostics.push({
-        id: "full-calendar.api",
-        label: "日程同步暂不可用",
-        detail: calendar.error || "Full Calendar 公共 API 返回错误。",
+        id: "calendar.sync",
+        label: "日历同步异常",
+        detail: calendar.error || "部分 CalDAV / ICS 日历源同步失败。",
         status: "warning"
       });
     }
@@ -349,6 +385,7 @@ export class PluginWorkbenchController implements WorkbenchController {
       knowledge: this.summaries("knowledge"),
       tasks: this.index.listTasks(),
       activity,
+      recentNotes,
       calendar,
       transactionHistory: this.journal.list(),
       memo,
@@ -373,7 +410,7 @@ export class PluginWorkbenchController implements WorkbenchController {
     return { errors: updates.flatMap((update) => update.errors) };
   }
 
-  async openTaskBoard(view?: "board" | "calendar"): Promise<void> {
+  async openTaskBoard(view?: "list" | "board" | "calendar"): Promise<void> {
     await this.plugin.activateTaskBoard(view);
   }
 
@@ -382,7 +419,59 @@ export class PluginWorkbenchController implements WorkbenchController {
   }
 
   async openCalendar(): Promise<void> {
-    await this.fullCalendar.openCalendar();
+    await this.plugin.activateCalendar();
+  }
+
+  openCalendarConfig(): void {
+    new CalendarConfigModal(this.plugin.app, this).open();
+  }
+
+  async syncCalendars(): Promise<void> {
+    const calendarRange = scheduleReadRange();
+    const calendar = await this.calendarSync.syncNow(calendarRange.start, calendarRange.end);
+    this.current = { ...this.current, calendar };
+    this.emit();
+  }
+
+  async discoverCalDav(serverUrl: string, username: string, password: string): Promise<DiscoveredCalendarCollection[]> {
+    return this.calendarSync.discover(serverUrl, username, password);
+  }
+
+  async saveRemoteCalendar(source: RemoteCalendarSource, password?: string): Promise<void> {
+    if (password !== undefined) {
+      await this.calendarSecrets.setPassword(source.id, password);
+    }
+    const list = [...(this.plugin.settings.remoteCalendars ?? [])];
+    const index = list.findIndex((item) => item.id === source.id);
+    if (index >= 0) list[index] = source;
+    else list.push(source);
+    this.plugin.settings.remoteCalendars = list;
+    await this.plugin.saveSettings();
+    await this.syncCalendars();
+  }
+
+  async deleteRemoteCalendar(sourceId: string): Promise<void> {
+    this.plugin.settings.remoteCalendars = (this.plugin.settings.remoteCalendars ?? []).filter((item) => item.id !== sourceId);
+    await this.calendarSecrets.deletePassword(sourceId);
+    await this.calendarSync.removeSourceCache(sourceId);
+    await this.plugin.saveSettings();
+    await this.refreshVisible();
+  }
+
+  async createMeetingFromEvent(event: CalendarEventSummary | CalendarEventRecord): Promise<TransactionReceipt> {
+    return this.createEntity({
+      kind: "meeting",
+      name: event.title,
+      date: event.date,
+      startTime: event.allDay ? undefined : event.startTime,
+      endTime: event.allDay ? undefined : event.endTime,
+      allDay: event.allDay,
+      location: event.location,
+      description: event.description,
+      externalUid: event.externalUid || event.id,
+      calendarName: event.calendarName,
+      openAfterCreate: true
+    });
   }
 
   async openGlobalSearch(): Promise<void> {
@@ -394,9 +483,40 @@ export class PluginWorkbenchController implements WorkbenchController {
     if (!opened) throw new Error("Omnisearch 与 Obsidian 全局搜索当前都不可用。");
   }
 
-  async authorizeCalendar(): Promise<void> {
-    await this.fullCalendar.authorize();
-    await this.refresh();
+  async runHeroShortcut(shortcut: HeroShortcut): Promise<void> {
+    if (shortcut.kind === "builtin") {
+      if (shortcut.target === "workbench") await this.openWorkbench();
+      else if (shortcut.target === "task-board") await this.openTaskBoard();
+      else if (shortcut.target === "project-review") await this.openProjectReview();
+      else if (shortcut.target === "calendar") await this.openCalendar();
+      else if (shortcut.target === "sticky-note") await this.plugin.activateStickyNote();
+      else if (shortcut.target === "context-panel") await this.openContextPanel();
+      else throw new Error(`不支持的内置入口：${shortcut.target}`);
+      return;
+    }
+    if (shortcut.kind === "note") {
+      const target = normalizePath(shortcut.target.trim());
+      if (!target) throw new Error("快捷笔记路径为空。");
+      await this.openPath(target);
+      return;
+    }
+    const commands = (this.plugin.app as typeof this.plugin.app & {
+      commands?: { executeCommandById(id: string): boolean };
+    }).commands;
+    const ok = commands?.executeCommandById(shortcut.target.trim());
+    if (!ok) throw new Error(`命令当前不可用：${shortcut.target}`);
+  }
+
+  async togglePinnedNote(path: string): Promise<void> {
+    const normalized = normalizePath(path.trim());
+    if (!normalized) return;
+    const current = this.plugin.settings.pinnedNotes ?? [];
+    const next = current.includes(normalized)
+      ? current.filter((item) => item !== normalized)
+      : [normalized, ...current].slice(0, 20);
+    this.plugin.settings.pinnedNotes = next;
+    await this.plugin.saveSettings();
+    this.emit();
   }
 
   async openWorkbench(): Promise<void> {
@@ -511,10 +631,11 @@ export class PluginWorkbenchController implements WorkbenchController {
 
   async scheduleTaskInCalendar(task: TaskRecord, date: string): Promise<void> {
     this.requireWrites();
-    // Full Calendar addresses tasks by line number; resolve it from the file, not the possibly stale index.
+    if (task.scope === "meeting-draft") throw new Error("会议草稿需先迁移，再安排到日程。");
+    if (!/^\d{4}-\d{2}-\d{2}$/u.test(date)) throw new Error("请选择有效的计划日期。");
     const current = await this.tasks.resolveCurrentTask(task);
-    await this.fullCalendar.scheduleTask({ ...task, line: current.line }, date);
-    await this.refresh();
+    const receipt = await this.tasks.update(current, { scheduled: date });
+    await this.afterReceipt(receipt, task.path);
   }
 
   async updateTask(task: TaskRecord, patch: TaskUpdatePatch): Promise<TransactionReceipt> {
@@ -534,6 +655,16 @@ export class PluginWorkbenchController implements WorkbenchController {
     await this.refreshPaths([task.path]);
     await this.afterReceipt(result.receipt, targetPath);
     return result.receipt;
+  }
+
+  async moveTask(task: TaskRecord, targetPath: string): Promise<TransactionReceipt> {
+    this.requireWrites();
+    this.migrationTargetScope(targetPath);
+    const source = this.index.getEntity(task.path);
+    if (!source || (source.kind !== "project" && source.kind !== "client")) throw new Error("任务来源不是已索引的项目或客户。");
+    const receipt = await this.tasks.moveTask(task, targetPath);
+    await this.afterReceipt(receipt);
+    return receipt;
   }
 
   async migrateMeetingTasks(tasks: TaskRecord[], targetPath: string) {
@@ -730,6 +861,7 @@ export class PluginWorkbenchController implements WorkbenchController {
 
   dispose(): void {
     this.disposed = true;
+    this.calendarReminders.stop();
     this.refreshCoordinator.dispose();
     this.staged = undefined;
     this.listeners.clear();
@@ -796,18 +928,31 @@ export class PluginWorkbenchController implements WorkbenchController {
     };
   }
 
-  private async readActivity(): Promise<ActivityDay[]> {
+  private async readActivityAndRecent(): Promise<{ activity: ActivityDay[]; recentNotes: RecentNoteSummary[] }> {
     const counts = new Map<string, number>();
     const now = new Date();
     const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 370).getTime();
+    const recent: RecentNoteSummary[] = [];
     for (const file of await this.vaultPort.listMarkdownFiles("")) {
-      if (file.mtime < cutoff || file.path.split("/").some((segment) => segment.startsWith("."))) continue;
-      const date = localDateKey(file.mtime);
-      counts.set(date, (counts.get(date) ?? 0) + 1);
+      if (file.path.split("/").some((segment) => segment.startsWith("."))) continue;
+      if (file.mtime >= cutoff) {
+        const date = localDateKey(file.mtime);
+        counts.set(date, (counts.get(date) ?? 0) + 1);
+      }
+      const parts = file.path.split("/");
+      const fileName = (parts.pop() ?? file.path).replace(/\.md$/iu, "");
+      recent.push({
+        path: file.path,
+        name: fileName,
+        folder: parts.join("/"),
+        mtime: file.mtime
+      });
     }
-    return [...counts.entries()]
+    recent.sort((left, right) => right.mtime - left.mtime);
+    const activity = [...counts.entries()]
       .map(([date, count]) => ({ date, count }))
       .sort((left, right) => left.date.localeCompare(right.date));
+    return { activity, recentNotes: recent.slice(0, 24) };
   }
 
   private findTask(expected: TaskRecord): TaskRecord {
@@ -902,13 +1047,13 @@ export default class QuietWorkbenchPlugin extends Plugin {
     await this.loadSettings();
     this.applyAppearanceMode();
     addIcon(ASTERISM_ICON_ID, ASTERISM_ICON_SVG);
-    addIcon(CAPYBARA_ICON_ID, CAPYBARA_ICON_SVG);
-    addIcon(SLOTH_ICON_ID, SLOTH_ICON_SVG);
     this.controller = new PluginWorkbenchController(this, this.journalData);
 
     this.registerView(WORKBENCH_VIEW_TYPE, (leaf) => new WorkbenchItemView(leaf, this.requireController()));
     this.registerView(TASK_BOARD_VIEW_TYPE, (leaf) => new TaskBoardItemView(leaf, this.requireController()));
     this.registerView(PROJECT_REVIEW_VIEW_TYPE, (leaf) => new ProjectReviewItemView(leaf, this.requireController()));
+    this.registerView(ASTERISM_CALENDAR_VIEW_TYPE, (leaf) => new AsterismCalendarView(leaf, this.requireController()));
+    this.registerView(STICKY_NOTE_VIEW_TYPE, (leaf) => new StickyNoteView(leaf, this.requireController()));
     this.registerView(CONTEXT_PANEL_VIEW_TYPE, (leaf) => new ContextPanelView(leaf, this.requireController()));
     this.registerMarkdownPostProcessor((el, context) => enhanceProjectTimeline(el, context));
     this.registerMarkdownCodeBlockProcessor("asterism-related-files", (source, el, context) => {
@@ -916,17 +1061,29 @@ export default class QuietWorkbenchPlugin extends Plugin {
     });
     this.addSettingTab(new QuietWorkbenchSettingTab(this.app, this));
 
-    this.addRibbonIcon(companionIconName(this.settings.companionName), this.settings.companionName ? `打开 ${this.settings.companionName} · ${this.settings.workspaceLabel || "工作台"}` : "打开 Asterism 工作台", () => void this.activateWorkbench());
-    this.addRibbonIcon("list-todo", "打开任务（看板 / 月历）", () => void this.activateTaskBoard());
+    this.addRibbonIcon(ASTERISM_ICON_ID, this.settings.workspaceLabel ? `打开 Asterism · ${this.settings.workspaceLabel}` : "打开 Asterism 工作台", () => void this.activateWorkbench());
+    this.addRibbonIcon("list-todo", "打开任务（列表 / 看板 / 月历）", () => void this.activateTaskBoard());
+    this.addRibbonIcon("calendar-days", "打开 Asterism 日程", () => void this.activateCalendar());
+    this.addRibbonIcon("sticky-note", "打开悬浮速记便签", () => void this.activateStickyNote());
     this.addRibbonIcon("clipboard-check", "打开项目审阅", () => void this.activateProjectReview());
     this.addCommand({ id: "open-workbench", name: "打开工作台", callback: () => void this.activateWorkbench() });
-    this.addCommand({ id: "open-task-board", name: "打开任务（看板 / 月历）", callback: () => void this.activateTaskBoard() });
+    this.addCommand({ id: "open-task-board", name: "打开任务（列表 / 看板 / 月历）", callback: () => void this.activateTaskBoard() });
     this.addCommand({ id: "open-task-calendar", name: "打开任务月历", callback: () => void this.activateTaskBoard("calendar") });
     this.addCommand({ id: "open-project-review", name: "打开项目审阅", callback: () => void this.activateProjectReview() });
     this.addCommand({
       id: "open-calendar",
       name: "打开完整日程",
-      callback: () => void this.requireController().openCalendar().catch((error) => new Notice(errorMessage(error)))
+      callback: () => void this.activateCalendar()
+    });
+    this.addCommand({
+      id: "configure-calendars",
+      name: "配置 CalDAV / ICS 日历源",
+      callback: () => this.openCalendarConfig()
+    });
+    this.addCommand({
+      id: "open-sticky-note",
+      name: "打开悬浮速记便签",
+      callback: () => void this.activateStickyNote()
     });
     this.addCommand({ id: "open-context-panel", name: "打开上下文侧栏", callback: () => void this.activateContextPanel() });
     this.addCommand({
@@ -943,6 +1100,8 @@ export default class QuietWorkbenchPlugin extends Plugin {
     this.registerObsidianProtocolHandler("asterism", () => void this.activateWorkbench());
     this.registerObsidianProtocolHandler("asterism-task-board", () => void this.activateTaskBoard());
     this.registerObsidianProtocolHandler("asterism-project-review", () => void this.activateProjectReview());
+    this.registerObsidianProtocolHandler("asterism-calendar", () => void this.activateCalendar());
+    this.registerObsidianProtocolHandler("asterism-sticky", () => void this.activateStickyNote());
 
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => {
       void this.syncActiveFile();
@@ -975,7 +1134,7 @@ export default class QuietWorkbenchPlugin extends Plugin {
   }
 
   onunload(): void {
-    document.body.classList.remove("qwb-clear-mode", "qwb-journal-mode");
+    document.body.classList.remove("qwb-clear-mode");
     // The journal is persisted after every transaction, so nothing needs to be written while unloading.
     this.controller?.dispose();
   }
@@ -987,7 +1146,7 @@ export default class QuietWorkbenchPlugin extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
   }
 
-  async activateTaskBoard(view?: "board" | "calendar"): Promise<void> {
+  async activateTaskBoard(view?: "list" | "board" | "calendar"): Promise<void> {
     const existing = this.app.workspace.getLeavesOfType(TASK_BOARD_VIEW_TYPE)[0];
     const leaf = existing ?? this.app.workspace.getLeaf("tab");
     if (!existing) await leaf.setViewState({ type: TASK_BOARD_VIEW_TYPE, active: true, state: view ? { view } : undefined });
@@ -1000,6 +1159,31 @@ export default class QuietWorkbenchPlugin extends Plugin {
     const leaf = existing ?? this.app.workspace.getLeaf("tab");
     if (!existing) await leaf.setViewState({ type: PROJECT_REVIEW_VIEW_TYPE, active: true });
     await this.app.workspace.revealLeaf(leaf);
+  }
+
+  async activateCalendar(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(ASTERISM_CALENDAR_VIEW_TYPE)[0];
+    const leaf = existing ?? this.app.workspace.getLeaf("tab");
+    if (!existing) await leaf.setViewState({ type: ASTERISM_CALENDAR_VIEW_TYPE, active: true });
+    await this.app.workspace.revealLeaf(leaf);
+  }
+
+  async activateStickyNote(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(STICKY_NOTE_VIEW_TYPE)[0];
+    if (existing) {
+      await this.app.workspace.revealLeaf(existing);
+      return;
+    }
+    const saved = loadStickyWindowState();
+    const leaf = Platform.isDesktopApp && typeof this.app.workspace.openPopoutLeaf === "function"
+      ? this.app.workspace.openPopoutLeaf({ size: { width: saved.width, height: saved.height } })
+      : this.app.workspace.getLeaf("tab");
+    await leaf.setViewState({ type: STICKY_NOTE_VIEW_TYPE, active: true });
+    await this.app.workspace.revealLeaf(leaf);
+  }
+
+  openCalendarConfig(): void {
+    this.requireController().openCalendarConfig();
   }
 
   async activateContextPanel(): Promise<void> {
@@ -1039,6 +1223,25 @@ export default class QuietWorkbenchPlugin extends Plugin {
     return normalizePath(`${this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`}/${JOURNAL_FILE}`);
   }
 
+  private calendarCachePath(): string {
+    return normalizePath(`${this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`}/${CALENDAR_CACHE_FILE}`);
+  }
+
+  async loadCalendarCache(): Promise<CalendarCacheFile | undefined> {
+    try {
+      const path = this.calendarCachePath();
+      if (!(await this.app.vault.adapter.exists(path))) return undefined;
+      return JSON.parse(await this.app.vault.adapter.read(path)) as CalendarCacheFile;
+    } catch (error) {
+      console.warn("Asterism: ignored unreadable calendar cache", error);
+      return undefined;
+    }
+  }
+
+  async saveCalendarCache(cache: CalendarCacheFile): Promise<void> {
+    await this.app.vault.adapter.write(this.calendarCachePath(), JSON.stringify(cache));
+  }
+
   private async loadJournalFile(): Promise<JournalData | undefined> {
     try {
       const path = this.journalPath();
@@ -1051,7 +1254,6 @@ export default class QuietWorkbenchPlugin extends Plugin {
   }
 
   private applyAppearanceMode(): void {
-    document.body.classList.remove("qwb-journal-mode");
     document.body.classList.add("qwb-clear-mode");
   }
 
@@ -1082,21 +1284,19 @@ export default class QuietWorkbenchPlugin extends Plugin {
     const memoPath = !data?.memoPath || LEGACY_MEMO_PATHS.has(data.memoPath)
       ? DEFAULT_SETTINGS.memoPath
       : data.memoPath;
-    const companion = defaultCompanionForVault(this.app.vault.getName());
-    const seedCompanion = Boolean(companion && !data?.companionName);
-    const hero = seedCompanion && data?.hero?.mode === "daily" && !data.hero.customCopies?.length
-      ? { mode: "custom" as const, customCopies: [{ title: companion!.title, subtitle: companion!.subtitle }] }
-      : {
-          ...DEFAULT_SETTINGS.hero,
-          ...data?.hero,
-          customCopies: data?.hero?.customCopies ?? DEFAULT_SETTINGS.hero.customCopies
-        };
+    const hero = {
+      ...DEFAULT_SETTINGS.hero,
+      ...data?.hero,
+      customCopies: data?.hero?.customCopies ?? DEFAULT_SETTINGS.hero.customCopies
+    };
     this.settings = {
       ...structuredClone(DEFAULT_SETTINGS),
       ...knownSettings(data),
-      appearanceMode: "clear",
-      companionName: data?.companionName || companion?.name || "",
-      workspaceLabel: data?.workspaceLabel || companion?.label || "",
+      workspaceLabel: data?.workspaceLabel ?? "",
+      heroShortcuts: Array.isArray(data?.heroShortcuts) && data.heroShortcuts.length
+        ? data.heroShortcuts
+        : structuredClone(DEFAULT_HERO_SHORTCUTS),
+      pinnedNotes: Array.isArray(data?.pinnedNotes) ? data.pinnedNotes.filter((item): item is string => typeof item === "string") : [],
       templates: normalizeTemplatePaths({ ...DEFAULT_SETTINGS.templates, ...data?.templates }),
       clientAliases: { ...DEFAULT_SETTINGS.clientAliases, ...data?.clientAliases },
       enabledPacks: { ...DEFAULT_SETTINGS.enabledPacks, ...data?.enabledPacks },
@@ -1110,7 +1310,7 @@ export default class QuietWorkbenchPlugin extends Plugin {
       legacyPositionedLayouts
     };
     const hasUnknownKeys = Boolean(data && Object.keys(data).some((key) => !(key in DEFAULT_SETTINGS) && key !== "settingsSchemaVersion" && key !== "transactionJournal"));
-    if (data && (data.settingsSchemaVersion !== CURRENT_SETTINGS_SCHEMA_VERSION || needsOrderedGridMigration || seedCompanion || (legacyJournal && journalMigrated) || hasUnknownKeys)) {
+    if (data && (data.settingsSchemaVersion !== CURRENT_SETTINGS_SCHEMA_VERSION || needsOrderedGridMigration || (legacyJournal && journalMigrated) || hasUnknownKeys)) {
       await this.saveData({
         ...this.settings,
         settingsSchemaVersion: CURRENT_SETTINGS_SCHEMA_VERSION,
@@ -1135,7 +1335,7 @@ export default class QuietWorkbenchPlugin extends Plugin {
       await this.requireController().setActivePath(undefined, this.lastPrimaryContext.surface);
       return;
     }
-    if (viewType === PROJECT_REVIEW_VIEW_TYPE) {
+    if (viewType === PROJECT_REVIEW_VIEW_TYPE || viewType === ASTERISM_CALENDAR_VIEW_TYPE || viewType === STICKY_NOTE_VIEW_TYPE) {
       this.lastPrimaryContext = { surface: "workbench" };
       await this.requireController().setActivePath(undefined, this.lastPrimaryContext.surface);
       return;
@@ -1165,6 +1365,14 @@ export default class QuietWorkbenchPlugin extends Plugin {
       {
         type: PROJECT_REVIEW_VIEW_TYPE,
         current: (view: unknown) => view instanceof ProjectReviewItemView && view.usesController(controller)
+      },
+      {
+        type: ASTERISM_CALENDAR_VIEW_TYPE,
+        current: (view: unknown) => view instanceof AsterismCalendarView && view.usesController(controller)
+      },
+      {
+        type: STICKY_NOTE_VIEW_TYPE,
+        current: (view: unknown) => view instanceof StickyNoteView && view.usesController(controller)
       },
       {
         type: CONTEXT_PANEL_VIEW_TYPE,
@@ -1228,6 +1436,7 @@ function entitySummary(entity: EntityRecord): EntitySummary {
     reviewDue: fieldString(entity.fields, ["review_due"]),
     reviewNote: fieldString(entity.fields, ["review_note"]),
     reviewTrigger: fieldString(entity.fields, ["review_trigger"]),
+    externalUid: fieldString(entity.fields, ["external_uid", "calendar_uid", "uid"]),
     updatedAt: entity.mtime
   };
 }
@@ -1289,12 +1498,18 @@ function applyEntityContext(content: string, input: CreateEntityInput): string {
   if (input.relatedClient) result = setFrontmatterField(result, "client", toWikiLink(input.relatedClient));
   if (input.relatedProject) result = setFrontmatterField(result, "project", toWikiLink(input.relatedProject));
   if (input.date) {
+    result = setFrontmatterField(result, "date", input.date);
     result = setFrontmatterField(result, "meeting_date", input.date);
     result = result.replaceAll("{{date}}", input.date).replaceAll("{{ date }}", input.date);
   }
   if (input.startTime) result = setFrontmatterField(result, "startTime", input.startTime);
   if (input.endTime) result = setFrontmatterField(result, "endTime", input.endTime);
   if (input.startTime || input.endTime) result = setFrontmatterField(result, "allDay", "false", false);
+  else if (input.allDay !== undefined) result = setFrontmatterField(result, "allDay", input.allDay ? "true" : "false", false);
+  if (input.location) result = setFrontmatterField(result, "location", input.location);
+  if (input.description) result = setFrontmatterField(result, "description", input.description);
+  if (input.calendarName) result = setFrontmatterField(result, "calendar", input.calendarName);
+  if (input.externalUid) result = setFrontmatterField(result, "external_uid", input.externalUid);
   return result;
 }
 
@@ -1327,19 +1542,6 @@ function resolveTasksApi(plugin: QuietWorkbenchPlugin): TasksApiV1 | undefined {
   const registry = (plugin.app as unknown as PluginRegistryAccess).plugins;
   const tasksPlugin = registry?.getPlugin("obsidian-tasks-plugin") as { apiV1?: unknown } | undefined;
   return isTasksApiV1(tasksPlugin?.apiV1) ? tasksPlugin.apiV1 : undefined;
-}
-
-function resolveFullCalendarPlugin(plugin: QuietWorkbenchPlugin): FullCalendarPluginAccess | undefined {
-  const registry = (plugin.app as unknown as PluginRegistryAccess).plugins;
-  return (registry?.getPlugin("full-calendar-remastered") ?? registry?.getPlugin("full-calendar")) as FullCalendarPluginAccess | undefined;
-}
-
-function executeFullCalendarOpenCommand(plugin: QuietWorkbenchPlugin): boolean {
-  const commands = (plugin.app as unknown as PluginRegistryAccess).commands;
-  return Boolean(
-    commands?.executeCommandById("full-calendar-remastered:full-calendar-open")
-    || commands?.executeCommandById("full-calendar:full-calendar-open")
-  );
 }
 
 function scheduleReadRange(): { start: Date; end: Date } {

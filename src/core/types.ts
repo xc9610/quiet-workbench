@@ -36,6 +36,8 @@ export interface TaskRecord {
   start?: string;
   priority?: "highest" | "high" | "normal" | "low" | "lowest";
   blockId?: string;
+  /** Existing Markdown subsection, used only to group the task presentation. */
+  heading?: string;
   sourceName: string;
   revision: string;
   /** A meeting action that already has a durable Asterism migration receipt. */

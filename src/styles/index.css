@@ -4,8 +4,11 @@
 @import "./30-navigation-pages.css";
 @import "./40-task-board.css";
 @import "./41-task-calendar.css";
+@import "./42-asterism-calendar.css";
+@import "./43-sticky-note.css";
 @import "./50-interface-refinements.css";
 @import "./60-visual-system.css";
-@import "./70-companions.css";
 
 @import "./71-widget-components.css";
+@import "./72-task-list.css";
+@import "./73-settings-tabs.css";

@@ -6,8 +6,8 @@ import TaskBoardView from "./TaskBoardView.svelte";
 export const TASK_BOARD_VIEW_TYPE = "quiet-workbench-task-board";
 
 export class TaskBoardItemView extends ItemView {
-  private component?: { selectView: (view: "board" | "calendar") => void };
-  private taskView: "board" | "calendar" = "board";
+  private component?: { selectView: (view: "list" | "board" | "calendar") => void };
+  private taskView: "list" | "board" | "calendar" = "list";
 
   constructor(leaf: WorkspaceLeaf, private readonly controller: WorkbenchController) {
     super(leaf);
@@ -34,11 +34,11 @@ export class TaskBoardItemView extends ItemView {
   }
 
   async setState(state: Record<string, unknown>, result: ViewStateResult): Promise<void> {
-    if (state.view === "board" || state.view === "calendar") this.selectTaskView(state.view);
+    if (state.view === "list" || state.view === "board" || state.view === "calendar") this.selectTaskView(state.view);
     await super.setState(state, result);
   }
 
-  selectTaskView(view: "board" | "calendar"): void {
+  selectTaskView(view: "list" | "board" | "calendar"): void {
     this.taskView = view;
     const selectView = this.component?.selectView;
     if (typeof selectView === "function") selectView(view);
@@ -53,14 +53,14 @@ export class TaskBoardItemView extends ItemView {
       props: {
         controller: this.controller,
         initialView: this.taskView,
-        onViewChange: (view: "board" | "calendar") => {
+        onViewChange: (view: "list" | "board" | "calendar") => {
           if (this.taskView === view) return;
           this.taskView = view;
           this.app.workspace.requestSaveLayout();
         }
       }
     });
-    this.component = component as { selectView: (view: "board" | "calendar") => void };
+    this.component = component as { selectView: (view: "list" | "board" | "calendar") => void };
     await (this.controller.refreshOnOpen?.() ?? this.controller.refresh());
   }
 

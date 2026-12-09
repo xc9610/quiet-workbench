@@ -11,7 +11,7 @@
   export let emptyDetail = "截止任务";
   export let agenda: AgendaGroup[] = [];
   export let integrationState = "idle";
-  export let integrationTitle = "打开 Full Calendar";
+  export let integrationTitle = "打开 Asterism 日程";
   export let dateDay = new Date().getDate();
   export let dateLabel = "";
   export let dayTasks: DayTask[] = [];
@@ -34,7 +34,7 @@
   <div class="qwb-schedule-overview">
     <header class="qwb-schedule-overview-header">
       <span><strong>未来 7 天</strong><small>计划任务、会议与外部日程</small></span>
-      <button use:obsidianIcon={integrationState === "ready" ? "calendar-clock" : "plug-zap"} class:active={integrationState === "ready"} disabled={integrationState === "unavailable"} aria-label={integrationTitle} title={integrationTitle} on:click={onOpenIntegration}></button>
+      <button use:obsidianIcon={integrationState === "error" ? "sliders-horizontal" : "calendar-days"} class:active={integrationState === "ready"} aria-label={integrationTitle} title={integrationTitle} on:click={onOpenIntegration}></button>
     </header>
     <div class="qwb-schedule-agenda">
       {#each agenda as group (group.date)}

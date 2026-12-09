@@ -1,0 +1,48 @@
+/* Final task-row rules also apply to workbench widgets and narrow board cards. */
+.qwb-action-item { --qwb-task-board-border: var(--background-modifier-border); container-type: inline-size; }
+.qwb-action-title { height: auto !important; min-height: 44px; white-space: normal; }
+/* Outrank themes' generic button rules without changing other plugin controls. */
+.qwb-action-item > .qwb-action-line > button.qwb-action-title {
+  background-color: transparent;
+  box-shadow: none;
+  justify-content: stretch;
+  justify-items: start;
+  text-align: left;
+}
+.qwb-action-title > span { font-size: 14px; }
+.qwb-action-title small, .qwb-action-help, .qwb-action-original { font-size: 12px; color: var(--text-muted); }
+.qwb-action-date { white-space: normal; font-size: 12px; overflow-wrap: anywhere; }
+.qwb-action-fields label, .qwb-action-fields input, .qwb-action-fields select, .qwb-action-tools button,
+.qwb-plan-menu :is(button,label,input,small,strong), .qwb-plan-popover > summary { font-size: 12px; }
+.qwb-action-restore { min-width: 44px; min-height: 44px; padding: 0; font-size: 10px; background: transparent; box-shadow: none; }
+.qwb-action-item.is-ended:not(.is-expanded) .qwb-action-title > span { color: var(--text-muted); text-decoration: line-through; }
+.qwb-action-item :is(button,input,select,summary):focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.qwb-action-item button:active:not(:disabled), .qwb-plan-popover summary:active { background: var(--background-modifier-hover); }
+.qwb-task-board.is-focused > .qwb-task-board-header { display: none; }
+.qwb-task-board.is-focused .qwb-task-board-grouping { display: none; }
+.qwb-task-board-drop-dialog { max-height: calc(100vh - 40px); overflow-y: auto; }
+.qwb-task-board-drop-dialog:has(.searchable-field) { overflow: visible; }
+.qwb-task-list-heading h2 { font-size: 21px; }
+.qwb-task-list-heading p, .qwb-task-list-group > header button, .qwb-task-board-list-nav button { font-size: 12px; }
+.qwb-task-board-list-nav small, .qwb-task-list-group > header small { font-size: 11px; }
+.qwb-action-check { min-width: 36px; }
+.qwb-action-line { grid-template-columns: 36px minmax(0, 1fr) auto auto; }
+.qwb-plan-menu { max-height: min(330px, 60vh); overflow-y: auto; }
+@container (max-width: 620px) {
+  .qwb-action-line { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  .qwb-action-date { grid-column: 2; grid-row: 2; max-width: none; padding-bottom: 4px; }
+  .qwb-plan-popover { grid-column: 3; grid-row: 1; }
+  .qwb-action-fields { grid-template-columns: 1fr; }
+  .qwb-action-detail { padding-left: 14px; }
+}
+@media (max-width: 699px), (pointer: coarse) {
+  .qwb-action-item :is(button,summary,input[type="date"],select), .qwb-task-board-list-nav button { min-height: 44px; }
+  .qwb-action-check { min-width: 44px; }
+  .qwb-action-line { grid-template-columns: 44px minmax(0,1fr) auto; gap: 8px; }
+  .qwb-action-title > span { white-space: normal; font-size: 15px; }
+  .qwb-action-date { grid-column: 2; grid-row: 2; }
+  .qwb-plan-popover { grid-column: 3; grid-row: 1; }
+  .qwb-task-board-list { flex: none; overflow: visible; }
+  .qwb-task-board-list-nav { flex-wrap: wrap; overflow: visible; }
+  .qwb-task-board-list-nav button { flex: 1 0 auto; }
+}

@@ -1,7 +1,7 @@
-import { App, Modal, Notice, PluginSettingTab, Setting, normalizePath } from "obsidian";
+import { App, Modal, Notice, PluginSettingTab, Setting, normalizePath, setIcon } from "obsidian";
 import { validateLayout } from "./core/layout";
 import { createBuiltinWidgetRegistry } from "./core/widget-registry";
-import type { QuietWorkbenchSettings } from "./settings";
+import { DEFAULT_HERO_SHORTCUTS, type HeroShortcut, type HeroShortcutKind, type QuietWorkbenchSettings } from "./settings";
 import type { LayoutItem, LayoutSchema, SidebarProfileId } from "./core/types";
 import { SIDEBAR_PROFILE_NAMES } from "./core/sidebar-context";
 import {
@@ -10,6 +10,16 @@ import {
   serializeHeroCopies,
   type HeroCopyMode
 } from "./core/hero-copy";
+
+type SettingsTabId = "general" | "home" | "paths" | "calendar" | "sidebar";
+
+const SETTINGS_TABS: readonly { id: SettingsTabId; label: string; icon: string }[] = [
+  { id: "general", label: "通用", icon: "sliders-horizontal" },
+  { id: "home", label: "首页", icon: "home" },
+  { id: "paths", label: "路径", icon: "folder-tree" },
+  { id: "calendar", label: "日历", icon: "calendar-days" },
+  { id: "sidebar", label: "侧栏", icon: "panel-right" }
+];
 
 const SIDEBAR_COMPONENTS = [
   ["core.context", "当前笔记"],
@@ -26,6 +36,7 @@ export interface QuietWorkbenchSettingsHost {
   settings: QuietWorkbenchSettings;
   saveSettings(): Promise<void>;
   refreshWorkbench(): Promise<void>;
+  openCalendarConfig(): void;
 }
 
 class WriteConfirmationModal extends Modal {
@@ -66,8 +77,8 @@ class WriteConfirmationModal extends Modal {
 }
 
 export class QuietWorkbenchSettingTab extends PluginSettingTab {
+  private activeTab: SettingsTabId = "general";
   private sidebarProfile: SidebarProfileId = "workbench";
-
   private pendingEdits = new Map<string, () => void>();
   private saveTimer?: number;
 
@@ -101,13 +112,42 @@ export class QuietWorkbenchSettingTab extends PluginSettingTab {
   }
 
   display(): void {
-    // Re-rendering reads values from settings, so apply edits that are still waiting first.
     void this.flushTextEdits();
     const { containerEl } = this;
     containerEl.empty();
     containerEl.addClass("qwb-settings");
+
+    const nav = containerEl.createDiv({ cls: "qwb-settings-tabs", attr: { role: "tablist", "aria-label": "Asterism 设置分类" } });
+    for (const tab of SETTINGS_TABS) {
+      const button = nav.createEl("button", {
+        type: "button",
+        cls: `qwb-settings-tab${this.activeTab === tab.id ? " is-active" : ""}`,
+        attr: {
+          role: "tab",
+          "aria-selected": String(this.activeTab === tab.id)
+        }
+      });
+      const iconEl = button.createSpan({ cls: "qwb-settings-tab-icon", attr: { "aria-hidden": "true" } });
+      setIcon(iconEl, tab.icon);
+      button.createSpan({ text: tab.label });
+      button.addEventListener("click", () => {
+        if (this.activeTab === tab.id) return;
+        this.activeTab = tab.id;
+        void this.flushTextEdits().finally(() => this.display());
+      });
+    }
+
+    const panel = containerEl.createDiv({ cls: "qwb-settings-panel", attr: { role: "tabpanel" } });
+    if (this.activeTab === "general") this.renderGeneralTab(panel);
+    else if (this.activeTab === "home") this.renderHomeTab(panel);
+    else if (this.activeTab === "paths") this.renderPathsTab(panel);
+    else if (this.activeTab === "calendar") this.renderCalendarTab(panel);
+    else this.renderSidebarTab(panel);
+  }
+
+  private renderGeneralTab(containerEl: HTMLElement): void {
     containerEl.createEl("p", {
-      text: "所有业务数据仍保存在 Markdown 中。首次使用请先检查目录和模板，再明确启用写入。",
+      text: "所有业务数据仍保存在 Markdown 中。首次使用请先检查路径和模板，再明确启用写入。",
       cls: "setting-item-description"
     });
 
@@ -154,32 +194,34 @@ export class QuietWorkbenchSettingTab extends PluginSettingTab {
           new Notice(value ? "Asterism 已设为启动主页" : "Asterism 启动主页已关闭");
         }));
 
-    new Setting(containerEl).setName("首页伙伴").setHeading();
+    new Setting(containerEl).setName("历史与撤销").setHeading();
     new Setting(containerEl)
-      .setName("伙伴名字")
-      .setDesc("只改变当前库的工作台展示名称；插件标识和链接保持不变。")
-      .addText((text) => text.setValue(this.host.settings.companionName).onChange((value) => {
-        this.queueTextEdit("companionName", () => { this.host.settings.companionName = value.trim(); });
-      }));
+      .setName("设备本地事务记录数")
+      .setDesc("默认保存最近 50 次操作回执。布局撤销与业务撤销相互独立。")
+      .addText((text) =>
+        text.setValue(String(this.host.settings.transactionLimit)).onChange((value) => {
+          const parsed = Number.parseInt(value, 10);
+          if (Number.isFinite(parsed)) {
+            this.queueTextEdit("transactionLimit", () => { this.host.settings.transactionLimit = Math.max(10, Math.min(200, parsed)); });
+          }
+        })
+      );
+
+    const privacy = containerEl.createDiv({ cls: "qwb-settings-note" });
+    privacy.createEl("strong", { text: "本地优先" });
+    privacy.createEl("p", {
+      text: "Asterism 本地优先、不收集遥测；内置 CalDAV / ICS 同步仅连接你主动配置的服务器，且密码仅存于本机钥匙串（app.secretStorage），绝不写入 data.json。Dataview、Tasks 与 Templater 仅作为可选增强。"
+    });
+  }
+
+  private renderHomeTab(containerEl: HTMLElement): void {
+    new Setting(containerEl).setName("工作区标识").setHeading();
     new Setting(containerEl)
       .setName("库的称呼")
-      .setDesc("显示在首页名称旁，例如工作库或私人库。")
-      .addText((text) => text.setValue(this.host.settings.workspaceLabel).onChange((value) => {
+      .setDesc("显示在工作台顶栏与标签页名称中，例如“工作库”或“私人库”；留空显示“Asterism · 星序”。")
+      .addText((text) => text.setPlaceholder("例如：工作库").setValue(this.host.settings.workspaceLabel).onChange((value) => {
         this.queueTextEdit("workspaceLabel", () => { this.host.settings.workspaceLabel = value.trim(); });
       }));
-
-    new Setting(containerEl)
-      .setName("首页背景")
-      .setDesc("动物主题使用当前库的动物配色；慢慢显示插画。经典主题保留原有星形背景。")
-      .addDropdown((dropdown) => dropdown
-        .addOption("animal", "动物主题")
-        .addOption("classic", "经典主题")
-        .setValue(this.host.settings.heroBackgroundMode)
-        .onChange(async (value) => {
-          this.host.settings.heroBackgroundMode = value as "animal" | "classic";
-          await this.host.saveSettings();
-          await this.host.refreshWorkbench();
-        }));
 
     new Setting(containerEl).setName("首页摘要").setHeading();
     new Setting(containerEl)
@@ -221,6 +263,95 @@ export class QuietWorkbenchSettingTab extends PluginSettingTab {
         new Notice(`已保存 ${copies.length} 组 Hero 文案`);
       }));
 
+    new Setting(containerEl).setName("右上角快捷按钮").setHeading();
+    containerEl.createEl("p", {
+      text: "自定义工作台右上角的快捷入口（内置视图、Obsidian 命令或库内笔记）；刷新、编辑布局和撤销按钮固定保留。",
+      cls: "setting-item-description"
+    });
+    const shortcuts = this.host.settings.heroShortcuts ?? structuredClone(DEFAULT_HERO_SHORTCUTS);
+    shortcuts.forEach((shortcut, idx) => {
+      const kindLabel = shortcut.kind === "builtin" ? "内置视图" : shortcut.kind === "note" ? "笔记" : "命令";
+      new Setting(containerEl)
+        .setName(shortcut.label || shortcut.target)
+        .setDesc(`${kindLabel} · ${shortcut.target}`)
+        .addExtraButton((button) => button.setIcon("arrow-up").setTooltip("上移").setDisabled(idx === 0).onClick(async () => {
+          [shortcuts[idx - 1], shortcuts[idx]] = [shortcuts[idx], shortcuts[idx - 1]];
+          this.host.settings.heroShortcuts = [...shortcuts];
+          await this.host.saveSettings();
+          await this.host.refreshWorkbench();
+          this.redisplayPreservingScroll();
+        }))
+        .addExtraButton((button) => button.setIcon("arrow-down").setTooltip("下移").setDisabled(idx === shortcuts.length - 1).onClick(async () => {
+          [shortcuts[idx + 1], shortcuts[idx]] = [shortcuts[idx], shortcuts[idx + 1]];
+          this.host.settings.heroShortcuts = [...shortcuts];
+          await this.host.saveSettings();
+          await this.host.refreshWorkbench();
+          this.redisplayPreservingScroll();
+        }))
+        .addToggle((toggle) => toggle.setTooltip("显示").setValue(shortcut.enabled !== false).onChange(async (value) => {
+          shortcut.enabled = value;
+          this.host.settings.heroShortcuts = [...shortcuts];
+          await this.host.saveSettings();
+          await this.host.refreshWorkbench();
+        }))
+        .addExtraButton((button) => button.setIcon("trash-2").setTooltip("移除").onClick(async () => {
+          this.host.settings.heroShortcuts = shortcuts.filter((_, i) => i !== idx);
+          await this.host.saveSettings();
+          await this.host.refreshWorkbench();
+          this.redisplayPreservingScroll();
+        }));
+    });
+
+    let draftKind: HeroShortcutKind = "note";
+    let draftLabel = "";
+    let draftTarget = "";
+    let draftIcon = "file-text";
+    new Setting(containerEl)
+      .setName("添加快捷按钮")
+      .setDesc("笔记填写库内路径（如 00_工作台_Home/索引.md），命令填写 Obsidian 命令 ID。")
+      .addDropdown((dropdown) => dropdown
+        .addOption("note", "笔记")
+        .addOption("command", "命令")
+        .addOption("builtin", "内置视图")
+        .setValue(draftKind)
+        .onChange((value) => {
+          draftKind = value as HeroShortcutKind;
+          draftIcon = draftKind === "note" ? "file-text" : draftKind === "command" ? "terminal" : "layout-grid";
+        }))
+      .addText((text) => text.setPlaceholder("按钮名称").onChange((value) => { draftLabel = value.trim(); }))
+      .addText((text) => text.setPlaceholder("笔记路径 / 命令 ID").onChange((value) => { draftTarget = value.trim(); }))
+      .addButton((button) => button.setButtonText("添加").setCta().onClick(async () => {
+        if (!draftTarget) {
+          new Notice("请填写笔记路径或命令 ID");
+          return;
+        }
+        const next: HeroShortcut = {
+          id: `custom-${Date.now().toString(36)}`,
+          label: draftLabel || draftTarget.split("/").pop()?.replace(/\.md$/iu, "") || draftTarget,
+          icon: draftIcon,
+          kind: draftKind,
+          target: draftKind === "note" ? normalizePath(draftTarget) : draftTarget,
+          enabled: true
+        };
+        this.host.settings.heroShortcuts = [...shortcuts, next];
+        await this.host.saveSettings();
+        await this.host.refreshWorkbench();
+        new Notice(`已添加快捷按钮「${next.label}」`);
+        this.redisplayPreservingScroll();
+      }));
+
+    new Setting(containerEl)
+      .setName("恢复默认快捷按钮")
+      .addButton((button) => button.setButtonText("恢复默认").onClick(async () => {
+        this.host.settings.heroShortcuts = structuredClone(DEFAULT_HERO_SHORTCUTS);
+        await this.host.saveSettings();
+        await this.host.refreshWorkbench();
+        new Notice("已恢复默认快捷按钮");
+        this.redisplayPreservingScroll();
+      }));
+  }
+
+  private renderPathsTab(containerEl: HTMLElement): void {
     new Setting(containerEl).setName("业务目录").setHeading();
     this.addPathSetting(containerEl, "项目目录", "projectFolder");
     this.addPathSetting(containerEl, "客户目录", "clientFolder");
@@ -245,13 +376,14 @@ export class QuietWorkbenchSettingTab extends PluginSettingTab {
         this.queueTextEdit("knowledgeTemplate", () => { this.host.settings.knowledgeTemplate = value.trim() ? normalizePath(value.trim()) : ""; });
       }));
 
-    new Setting(containerEl).setName("客户字段兼容").setHeading();
-    containerEl.createEl("p", {
+    const aliasesDetails = containerEl.createEl("details", { cls: "qwb-settings-details" });
+    aliasesDetails.createEl("summary", { text: "高级：客户字段兼容别名" });
+    aliasesDetails.createEl("p", {
       text: "左侧为标准字段；输入用逗号分隔的历史字段名。读取时优先使用标准字段。",
       cls: "setting-item-description"
     });
     for (const canonical of ["organization_type", "business_domains", "relationship_status", "followup_date"]) {
-      new Setting(containerEl)
+      new Setting(aliasesDetails)
         .setName(canonical)
         .addText((text) =>
           text
@@ -266,8 +398,50 @@ export class QuietWorkbenchSettingTab extends PluginSettingTab {
             })
         );
     }
+  }
 
-    new Setting(containerEl).setName("功能包").setHeading();
+  private renderCalendarTab(containerEl: HTMLElement): void {
+    new Setting(containerEl).setName("内置日历与 CalDAV / ICS 同步").setHeading();
+    const remoteCount = (this.host.settings.remoteCalendars ?? []).filter((item) => item.kind !== "local").length;
+    new Setting(containerEl)
+      .setName("日历源配置")
+      .setDesc(remoteCount > 0
+        ? `已配置 ${remoteCount} 个远程日历源（支持飞书、iCloud、通用 CalDAV 与只读 ICS）。密码仅存于本机钥匙串。`
+        : "零外部日历插件依赖。支持飞书、iCloud、Nextcloud 等通用 CalDAV 与只读 ICS 订阅。")
+      .addButton((button) =>
+        button.setButtonText("管理日历源").setCta().onClick(() => {
+          this.host.openCalendarConfig();
+        })
+      );
+
+    new Setting(containerEl).setName("提醒").setHeading();
+    new Setting(containerEl)
+      .setName("会前桌面提醒")
+      .setDesc("在带具体时间的日程开始前，通过 Obsidian 通知栏提醒。")
+      .addToggle((toggle) =>
+        toggle.setValue(this.host.settings.calendarRemindersEnabled !== false).onChange(async (value) => {
+          this.host.settings.calendarRemindersEnabled = value;
+          await this.host.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("提前提醒分钟数")
+      .setDesc("默认提前 10 分钟提醒（1–120 分钟）。")
+      .addText((text) =>
+        text.setValue(String(this.host.settings.calendarReminderMinutes ?? 10)).onChange((value) => {
+          const parsed = Number.parseInt(value, 10);
+          if (Number.isFinite(parsed)) {
+            this.queueTextEdit("calendarReminderMinutes", () => {
+              this.host.settings.calendarReminderMinutes = Math.max(1, Math.min(120, parsed));
+            });
+          }
+        })
+      );
+  }
+
+  private renderSidebarTab(containerEl: HTMLElement): void {
+    new Setting(containerEl).setName("功能模块").setHeading();
     const packs: Record<string, string> = {
       projects: "项目管理",
       tasks: "任务管理",
@@ -289,20 +463,7 @@ export class QuietWorkbenchSettingTab extends PluginSettingTab {
         );
     }
 
-    new Setting(containerEl).setName("历史与撤销").setHeading();
-    new Setting(containerEl)
-      .setName("设备本地事务记录数")
-      .setDesc("默认保存最近 50 次操作回执。布局撤销与业务撤销相互独立。")
-      .addText((text) =>
-        text.setValue(String(this.host.settings.transactionLimit)).onChange((value) => {
-          const parsed = Number.parseInt(value, 10);
-          if (Number.isFinite(parsed)) {
-            this.queueTextEdit("transactionLimit", () => { this.host.settings.transactionLimit = Math.max(10, Math.min(200, parsed)); });
-          }
-        })
-      );
-
-    new Setting(containerEl).setName("侧栏布局").setHeading();
+    new Setting(containerEl).setName("上下文侧栏布局").setHeading();
     new Setting(containerEl)
       .setName("正在配置")
       .setDesc("侧栏会根据工作台、任务看板或当前笔记类型自动选择对应配置。")
@@ -313,6 +474,7 @@ export class QuietWorkbenchSettingTab extends PluginSettingTab {
           this.redisplayPreservingScroll();
         });
       });
+
     const selectedSidebarLayoutId = this.host.settings.sidebarProfiles[this.sidebarProfile]
       ?? this.host.settings.activeSidebarLayout;
     const activeSidebar = this.host.settings.layouts.find(
@@ -344,8 +506,11 @@ export class QuietWorkbenchSettingTab extends PluginSettingTab {
           this.redisplayPreservingScroll();
         }));
     }
+
+    const jsonDetails = containerEl.createEl("details", { cls: "qwb-settings-details" });
+    jsonDetails.createEl("summary", { text: "高级：侧栏布局 JSON 导入 / 导出" });
     let sidebarJson = JSON.stringify(activeSidebar, null, 2);
-    new Setting(containerEl)
+    new Setting(jsonDetails)
       .setName("侧栏布局 JSON")
       .setDesc("可调整组件顺序、隐藏与折叠状态；应用前会验证版本、组件和单列约束。")
       .addTextArea((area) => area.setValue(sidebarJson).onChange((value) => { sidebarJson = value; }))
@@ -368,12 +533,6 @@ export class QuietWorkbenchSettingTab extends PluginSettingTab {
         await this.host.refreshWorkbench();
         new Notice("侧栏布局已应用");
       }));
-
-    const privacy = containerEl.createDiv({ cls: "qwb-settings-note" });
-    privacy.createEl("strong", { text: "本地优先" });
-    privacy.createEl("p", {
-      text: "Asterism 不联网、不收集遥测，也不会调用第三方插件的非公开接口。Dataview、Tasks、Templater 与 Full Calendar 仅作为可选增强。"
-    });
   }
 
   private addPathSetting(container: HTMLElement, label: string, key: "projectFolder" | "clientFolder" | "meetingFolder" | "supplierFolder" | "solutionAssetsFolder" | "knowledgeFolder" | "formalKnowledgeFolder"): void {

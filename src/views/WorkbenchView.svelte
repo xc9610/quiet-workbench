@@ -41,7 +41,7 @@
     recordLayoutHistory,
     removeLayoutItem
   } from "../core/layout-draft";
-  import { legacySceneItems, type SceneId } from "../core/workbench-scenes";
+  type SceneId = string;
   import {
     clampSpan,
     clampRowSpan,
@@ -97,8 +97,8 @@
     type CalendarEntry
   } from "../domain/calendar-entries";
   import LayoutEditorBar from "../ui/LayoutEditorBar.svelte";
-  import CompanionArtwork from "../ui/CompanionArtwork.svelte";
-  import { companionIconName } from "../ui/companion-art";
+  import HeroQuickSearch from "../ui/HeroQuickSearch.svelte";
+  import { DEFAULT_HERO_SHORTCUTS, type HeroShortcut } from "../settings";
   import { PROJECT_ANIMALS, projectAnimalEmoji } from "../ui/project-animals";
   import SearchableSelect from "../ui/SearchableSelect.svelte";
   import type { SearchableOption } from "../ui/searchable-select";
@@ -315,8 +315,10 @@
     const saved = controller.settings.layouts.find(
       (layout) => layout.surface === "workbench" && layout.id === sceneId
     );
-    const source = saved?.items ?? legacySceneItems(sceneId);
-    return normalizeOrderedItems(source);
+    const fallback = getDefaultLayouts().find(
+      (layout) => layout.surface === "workbench" && layout.id === sceneId
+    )?.items ?? [];
+    return normalizeOrderedItems(saved?.items ?? fallback);
   }
 
   function hydrateFocusFilters(): void {
@@ -378,8 +380,79 @@
     await focusPersistQueue;
   }
 
+  interface SavedFocusView {
+    id: string;
+    name: string;
+    filters: FocusFilters;
+  }
+
+  let savingViewFor = "";
+  let savingViewName = "";
+
+  function savedFocusViews(item: LayoutItem): SavedFocusView[] {
+    const raw = item.config?.savedViews;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((entry): entry is SavedFocusView =>
+      Boolean(entry && typeof entry === "object" && typeof (entry as SavedFocusView).id === "string" && typeof (entry as SavedFocusView).name === "string" && (entry as SavedFocusView).filters)
+    );
+  }
+
+  async function persistSavedFocusViews(item: LayoutItem, views: SavedFocusView[]): Promise<void> {
+    const key = itemKey(item);
+    items = items.map((candidate) => itemKey(candidate) === key
+      ? { ...candidate, config: { ...(candidate.config ?? {}), savedViews: structuredClone(views) } }
+      : candidate);
+    const sceneId = activeScene;
+    const layoutSnapshot = items.map((candidate) => ({ ...candidate, config: candidate.config ? structuredClone(candidate.config) : undefined }));
+    focusPersistQueue = focusPersistQueue
+      .catch(() => undefined)
+      .then(() => controller.saveLayout(sceneId, layoutSnapshot));
+    await focusPersistQueue;
+  }
+
+  async function saveFocusView(item: LayoutItem): Promise<void> {
+    const name = savingViewName.trim();
+    if (!name) return;
+    const next: SavedFocusView = {
+      id: `view-${Date.now().toString(36)}`,
+      name,
+      filters: structuredClone(focusFiltersForItem(item))
+    };
+    const existing = savedFocusViews(item).filter((entry) => entry.name !== name);
+    await persistSavedFocusViews(item, [...existing, next]);
+    savingViewFor = "";
+    savingViewName = "";
+  }
+
+  async function removeFocusView(item: LayoutItem, viewId: string): Promise<void> {
+    await persistSavedFocusViews(item, savedFocusViews(item).filter((entry) => entry.id !== viewId));
+  }
+
   async function setQuickFilter(item: LayoutItem, quick: FocusQuickFilter): Promise<void> {
-    await persistFocusFilters(item, { ...focusFiltersForItem(item), quick });
+    const current = focusFiltersForItem(item);
+    const nextQuick: FocusQuickFilter = current.quick === quick && quick !== "all" ? "all" : quick;
+    await persistFocusFilters(item, { ...current, quick: nextQuick });
+  }
+
+  function activeHeroShortcuts(): HeroShortcut[] {
+    const list = controller.settings.heroShortcuts?.length ? controller.settings.heroShortcuts : DEFAULT_HERO_SHORTCUTS;
+    return list.filter((shortcut) => shortcut.enabled !== false);
+  }
+
+  async function triggerHeroShortcut(shortcut: HeroShortcut): Promise<void> {
+    if (controller.runHeroShortcut) {
+      await controller.runHeroShortcut(shortcut);
+      return;
+    }
+    if (shortcut.kind === "builtin") {
+      if (shortcut.target === "task-board") await controller.openTaskBoard();
+      else if (shortcut.target === "project-review") await controller.openProjectReview();
+      else if (shortcut.target === "calendar") await controller.openCalendar();
+      else if (shortcut.target === "context-panel") await controller.openContextPanel();
+      else if (shortcut.target === "workbench") await controller.openWorkbench();
+    } else if (shortcut.kind === "note") {
+      await controller.openPath(shortcut.target);
+    }
   }
 
   async function toggleFocusValue<K extends keyof Pick<FocusFilters, "scopes" | "projectTypes" | "priorities" | "statuses">>(item: LayoutItem, key: K, value: FocusFilters[K][number]): Promise<void> {
@@ -551,6 +624,7 @@
       "view.timeline": "clock-3",
       "view.metrics": "gauge",
       "view.heatmap": "activity",
+      "view.recent-notes": "clock",
       "view.detail": "file-text",
       "view.relations": "git-fork",
       "control.selector": "mouse-pointer-2",
@@ -1032,19 +1106,17 @@
   }
 
   async function useCalendarIntegration(): Promise<void> {
-    if (snapshot.calendar.state === "authorization-required") {
-      await controller.authorizeCalendar();
-      message = "Full Calendar 已连接";
+    if (snapshot.calendar.state === "error") {
+      controller.openCalendarConfig();
       return;
     }
     await controller.openCalendar();
   }
 
   $: calendarIntegrationTitle =(): string => {
-    if (snapshot.calendar.state === "ready") return "打开 Full Calendar";
-    if (snapshot.calendar.state === "authorization-required") return "连接 Full Calendar";
-    if (snapshot.calendar.state === "unavailable") return "Full Calendar 未启用";
-    return "重新连接 Full Calendar";
+    if (snapshot.calendar.state === "error") return "检查日历源配置";
+    if (snapshot.calendar.state === "empty") return "打开 Asterism 日程";
+    return "打开 Asterism 完整日程";
   }
 
   $: taskRowsForWidget =(item: LayoutItem): TaskRecord[] => {
@@ -1726,6 +1798,7 @@
     scopeLabel,
     priorityLabel,
     onSearch: (value: string) => setWidgetSearchValue(itemKey(item), value),
+    onUpdateTask: (task, patch) => run(() => controller.updateTask(task, patch), "任务已更新"),
     onCompleteTask: (task, completed) => run(() => controller.updateTask(task, { completed }), "任务状态已更新"),
     onOpenPath: (path: string) => controller.openPath(path),
     onOpenYolo: (path: string) => controller.openYolo(path),
@@ -1784,13 +1857,9 @@
 </script>
 
 <div bind:this={shellEl} class:layout-editing={layoutEditMode} class="qwb-shell" data-scene={activeScene}>
-  <header class="qwb-hero" data-companion={controller.settings.heroBackgroundMode === "animal" ? controller.settings.companionName : ""}>
-    <div class="qwb-hero-topline"><span>{controller.settings.companionName ? `${controller.settings.companionName} · ${controller.settings.workspaceLabel || "工作台"} · ASTERISM ${UI_VERSION}` : `ASTERISM · 星序 · ${UI_VERSION}`}</span><div class="qwb-hero-topline-meta"><span use:obsidianIcon={heroStatusIcon()} class:enabled={heroStatus.tone === "enabled"} class:error={heroStatus.tone === "error"} class="qwb-hero-inline-status" role="status" aria-label={heroStatus.label} title={heroStatus.label}></span><time>{heroDate()}</time></div></div>
-    {#if controller.settings.heroBackgroundMode === "animal" && controller.settings.companionName === "慢慢"}
-      <CompanionArtwork companionName={controller.settings.companionName} />
-    {:else}
-      <div class="qwb-hero-symbol" aria-hidden="true"><span use:obsidianIcon={"asterism-mark"}></span><i use:obsidianIcon={"sparkles"}></i></div>
-    {/if}
+  <header class="qwb-hero">
+    <div class="qwb-hero-topline"><span>{controller.settings.workspaceLabel ? `ASTERISM · ${controller.settings.workspaceLabel} · ${UI_VERSION}` : `ASTERISM · 星序 · ${UI_VERSION}`}</span><div class="qwb-hero-topline-meta"><span use:obsidianIcon={heroStatusIcon()} class:enabled={heroStatus.tone === "enabled"} class:error={heroStatus.tone === "error"} class="qwb-hero-inline-status" role="status" aria-label={heroStatus.label} title={heroStatus.label}></span><time>{heroDate()}</time></div></div>
+    <div class="qwb-hero-symbol" aria-hidden="true"><span use:obsidianIcon={"asterism-mark"}></span><i use:obsidianIcon={"sparkles"}></i></div>
     <div class="qwb-hero-main">
       {#key `${heroCopy.title}|${heroCopy.subtitle}`}
         <div class="qwb-hero-copy">
@@ -1800,24 +1869,27 @@
         </div>
       {/key}
       <div class="qwb-header-actions qwb-page-nav" role="toolbar" aria-label="Asterism 页面导航与操作">
-        <button use:obsidianIcon={companionIconName(controller.settings.companionName)} class="qwb-hero-action is-current" aria-label="当前页面：工作台" title="工作台" aria-current="page" on:click={() => controller.openWorkbench()}></button>
-        <button use:obsidianIcon={"list-todo"} class="qwb-hero-action" aria-label="打开任务看板" title="任务看板" on:click={() => controller.openTaskBoard()}></button>
-        <button use:obsidianIcon={"clipboard-check"} class="qwb-hero-action" aria-label="打开项目审阅" title="项目审阅" on:click={() => controller.openProjectReview()}></button>
-        <button use:obsidianIcon={"calendar-days"} class="qwb-hero-action" aria-label="打开完整日程" title="完整日程" on:click={() => run(() => controller.openCalendar(), "已打开完整日程")}></button>
-        <button use:obsidianIcon={"panel-right-open"} class="qwb-hero-action" aria-label="打开上下文侧栏" title="上下文侧栏" on:click={() => controller.openContextPanel()}></button>
+        <button use:obsidianIcon={"asterism-mark"} class="qwb-hero-action is-current" aria-label="当前页面：工作台" title="工作台" aria-current="page" on:click={() => controller.openWorkbench()}></button>
+        {#each activeHeroShortcuts() as shortcut (shortcut.id)}
+          <button
+            use:obsidianIcon={shortcut.icon || "file-text"}
+            class="qwb-hero-action"
+            aria-label={shortcut.label}
+            title={shortcut.label}
+            on:click={() => run(() => triggerHeroShortcut(shortcut), `已打开${shortcut.label}`)}
+          ></button>
+        {/each}
         <span class="qwb-page-nav-divider" aria-hidden="true"></span>
         <button use:obsidianIcon={"refresh-cw"} class="qwb-hero-action" aria-label="刷新工作台" title="刷新" disabled={busy} on:click={() => run(() => controller.refresh(), "已刷新")}></button>
         <button use:obsidianIcon={layoutEditMode ? "check" : "layout-dashboard"} class:active={layoutEditMode} class="qwb-hero-action" aria-label={layoutEditMode ? "保存并完成布局编辑" : "编辑布局"} title={layoutEditMode ? "保存布局" : "编辑布局"} aria-pressed={layoutEditMode} on:click={() => layoutEditMode ? run(saveLayoutEditing, "布局已保存") : beginLayoutEditing()}></button>
         <button use:obsidianIcon={"rotate-ccw"} class="qwb-hero-action" aria-label="撤销最近一次业务写入" title="撤销业务写入" disabled={busy} on:click={() => run(() => controller.undoLastTransaction(), "已撤销最近一次操作")}></button>
       </div>
     </div>
-    <div class="qwb-hero-search-region" role="search" aria-label="全库搜索">
-      <button class="qwb-hero-search" type="button" aria-label="使用 Omnisearch 搜索笔记、项目、客户与会议" on:click={() => run(() => controller.openGlobalSearch(), "已打开全库搜索")}>
-        <i use:obsidianIcon={"search"} aria-hidden="true"></i>
-        <span>搜索笔记、项目、客户与会议……</span>
-        <kbd>Omnisearch</kbd>
-      </button>
-    </div>
+    <HeroQuickSearch
+      {snapshot}
+      onOpenPath={(path) => void controller.openPath(path)}
+      onOpenGlobalSearch={() => void run(() => controller.openGlobalSearch(), "已打开全库搜索")}
+    />
     <div class="qwb-hero-metrics">
       {#each heroMetrics as metric}
         <div class:danger={metric.tone === "danger"} class:accent={metric.tone === "accent"} class="qwb-hero-metric"><span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.note}</small></div>
@@ -1884,8 +1956,28 @@
                   {/each}
                   <button type="button" class="qwb-filter-toggle" class:active={focusFiltersVisible(item)} aria-expanded={focusFiltersVisible(item)} on:click={() => toggleFocusFilters(item)}>{focusFiltersVisible(item) ? "完成" : "筛选"}<span>{visibleFocusTasks(item).length} 条</span></button>
                 </div>
-                <button class="qwb-yolo-button" title="分析本页显示的任务" on:click={() => run(() => openFocusYolo(item), "YOLO 已打开；当前列表已复制，请粘贴到输入框。")}>YOLO 处理本页</button>
+                <button class="qwb-yolo-button" on:click={() => run(() => openFocusYolo(item), "YOLO 已打开；当前列表已复制，请粘贴到输入框。")}>YOLO 处理本页</button>
               </div>
+
+              {#if savedFocusViews(item).length || activeFocusFilterCount(focusFiltersForItem(item)) > 0 || savingViewFor === itemKey(item)}
+                <div class="qwb-focus-views" aria-label="常用视图">
+                  {#each savedFocusViews(item) as view (view.id)}
+                    <span class="qwb-focus-view-chip">
+                      <button type="button" on:click={() => persistFocusFilters(item, structuredClone(view.filters))}>{view.name}</button>
+                      <button type="button" class="qwb-focus-view-del" aria-label={`删除视图 ${view.name}`} title="删除视图" on:click={() => removeFocusView(item, view.id)}>×</button>
+                    </span>
+                  {/each}
+                  {#if savingViewFor === itemKey(item)}
+                    <form class="qwb-focus-view-form" on:submit|preventDefault={() => run(() => saveFocusView(item), "常用视图已保存")}>
+                      <input bind:value={savingViewName} placeholder="视图名称" maxlength="20" />
+                      <button type="submit" disabled={!savingViewName.trim()}>保存</button>
+                      <button type="button" on:click={() => { savingViewFor = ""; savingViewName = ""; }}>取消</button>
+                    </form>
+                  {:else if activeFocusFilterCount(focusFiltersForItem(item)) > 0}
+                    <button type="button" class="qwb-focus-view-add" on:click={() => { savingViewFor = itemKey(item); savingViewName = ""; }}>＋ 保存为常用视图</button>
+                  {/if}
+                </div>
+              {/if}
 
               {#if focusFiltersVisible(item)}
                 <div class="qwb-focus-filters">

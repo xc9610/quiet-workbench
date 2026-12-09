@@ -30,8 +30,7 @@ export interface DiagnosticVaultReader {
 const OPTIONAL_PLUGINS = [
   { id: "dataview", title: "Dataview" },
   { id: "obsidian-tasks-plugin", title: "Tasks" },
-  { id: "templater-obsidian", title: "Templater" },
-  { id: "full-calendar-remastered", title: "Full Calendar" }
+  { id: "templater-obsidian", title: "Templater" }
 ] as const;
 
 export class DiagnosticService {

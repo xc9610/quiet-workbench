@@ -2,7 +2,6 @@ import { ItemView, WorkspaceLeaf } from "obsidian";
 import { mount, unmount } from "svelte";
 import WorkbenchView from "./WorkbenchView.svelte";
 import type { WorkbenchController } from "../ui/controller";
-import { companionIconName } from "../ui/companion-art";
 
 export const WORKBENCH_VIEW_TYPE = "quiet-workbench-view";
 
@@ -19,12 +18,12 @@ export class WorkbenchItemView extends ItemView {
   }
 
   getDisplayText(): string {
-    const { companionName, workspaceLabel } = this.controller.settings;
-    return companionName ? `${companionName} · ${workspaceLabel || "工作台"}` : "Asterism 工作台";
+    const { workspaceLabel } = this.controller.settings;
+    return workspaceLabel ? `Asterism · ${workspaceLabel}` : "Asterism 工作台";
   }
 
   getIcon(): string {
-    return companionIconName(this.controller.settings.companionName);
+    return "asterism-mark";
   }
 
   usesController(controller: WorkbenchController): boolean {

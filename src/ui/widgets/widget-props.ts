@@ -1,4 +1,4 @@
-import type { LayoutItem, TaskRecord } from "../../core/types";
+import type { LayoutItem, TaskRecord, TaskUpdatePatch } from "../../core/types";
 import type { MonthCalendarCell } from "../../domain/calendar";
 import type { CalendarEntry } from "../../domain/calendar-entries";
 import { projectStatusLabel } from "../../domain/project-status";
@@ -15,11 +15,12 @@ import type {
   SupplierEntity
 } from "./widget-contracts";
 
-export type WidgetRenderKind = "task-list" | "memo" | "schedule" | "project-summary";
+export type WidgetRenderKind = "task-list" | "memo" | "schedule" | "project-summary" | "recent-notes";
 
 const MEMO_IDS = new Set(["capture.memo"]);
 const SCHEDULE_IDS = new Set(["tasks.calendar", "view.calendar", "core.calendar"]);
 const SUMMARY_IDS = new Set(["projects.summary", "view.detail"]);
+const RECENT_NOTES_IDS = new Set(["view.recent-notes"]);
 const TASK_LIST_IDS = new Set(["tasks.list", "projects.tasks-list", "view.list"]);
 const TASK_LIST_VARIANTS = new Set(["project-matrix", "client-groups"]);
 
@@ -28,6 +29,8 @@ export function widgetRenderKind(item: LayoutItem, source: string, variant: stri
   if (MEMO_IDS.has(item.widgetId)) return "memo";
   if (SCHEDULE_IDS.has(item.widgetId)) return "schedule";
   if (SUMMARY_IDS.has(item.widgetId)) return "project-summary";
+  if (RECENT_NOTES_IDS.has(item.widgetId)) return "recent-notes";
+  if (item.presetId === "tasks.today-focus") return undefined;
   if (!TASK_LIST_IDS.has(item.widgetId)) return undefined;
   if (item.widgetId === "view.list" && (source !== "tasks" || TASK_LIST_VARIANTS.has(variant))) return undefined;
   return "task-list";
@@ -68,6 +71,7 @@ export interface WidgetRenderContext {
   scopeLabel: (scope: TaskRecord["scope"]) => string;
   priorityLabel: (priority?: TaskRecord["priority"]) => string;
   onSearch: (value: string) => void;
+  onUpdateTask: (task: TaskRecord, patch: TaskUpdatePatch) => void;
   onCompleteTask: (task: TaskRecord, completed: boolean) => void;
   onOpenPath: (path: string) => void;
   onOpenYolo: (path: string) => void;
@@ -103,6 +107,19 @@ export interface WidgetRenderContext {
   onOpenCalendarIntegration: () => void;
 }
 
+export function recentNotesProps(ctx: WidgetRenderContext) {
+  const queryConfig = (ctx.item.config?.query ?? {}) as Record<string, unknown>;
+  const rawLimit = Number(queryConfig.limit ?? ctx.item.config?.limit ?? 12);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(30, rawLimit) : 12;
+  return {
+    pinnedPaths: ctx.controller.settings.pinnedNotes ?? [],
+    recentNotes: ctx.snapshot.recentNotes ?? [],
+    limit,
+    onOpen: ctx.onOpenPath,
+    onTogglePin: (path: string) => void ctx.controller.togglePinnedNote?.(path)
+  };
+}
+
 export function taskListProps(ctx: WidgetRenderContext) {
   return {
     rows: ctx.taskRowsForWidget(ctx.item),
@@ -113,13 +130,10 @@ export function taskListProps(ctx: WidgetRenderContext) {
     loaded: Boolean(ctx.snapshot.scannedAt),
     error: ctx.snapshot.refreshError ?? "",
     allowAdd: ctx.query !== "client-actions",
-    scopeLabel: ctx.scopeLabel,
-    priorityLabel: ctx.priorityLabel,
     onSearch: ctx.onSearch,
-    onComplete: ctx.onCompleteTask,
+    onUpdate: ctx.onUpdateTask,
     onOpen: ctx.onOpenPath,
     onMigrate: ctx.onMigrateTask,
-    onSchedule: ctx.onScheduleTask,
     onEdit: ctx.onEditTask,
     onAdd: ctx.onAddTask,
     onRetry: ctx.onRetry

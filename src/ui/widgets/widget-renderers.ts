@@ -4,8 +4,10 @@ import TaskListWidget from "./TaskListWidget.svelte";
 import MemoWidget from "./MemoWidget.svelte";
 import ScheduleWidget from "./ScheduleWidget.svelte";
 import ProjectSummaryWidget from "./ProjectSummaryWidget.svelte";
+import RecentNotesWidget from "./RecentNotesWidget.svelte";
 import {
   memoProps,
+  recentNotesProps,
   scheduleProps,
   summaryProps,
   taskListProps,
@@ -18,7 +20,8 @@ const WIDGET_COMPONENTS = {
   "task-list": TaskListWidget,
   memo: MemoWidget,
   schedule: ScheduleWidget,
-  "project-summary": ProjectSummaryWidget
+  "project-summary": ProjectSummaryWidget,
+  "recent-notes": RecentNotesWidget
 } as const;
 
 /** One lookup for every migrated widget: the host no longer branches per id. */
@@ -28,7 +31,8 @@ export function resolveWidgetRender(item: LayoutItem, ctx: WidgetRenderContext) 
   const props = kind === "task-list" ? taskListProps(ctx)
     : kind === "memo" ? memoProps(ctx)
       : kind === "schedule" ? scheduleProps(ctx)
-        : summaryProps(ctx);
+        : kind === "recent-notes" ? recentNotesProps(ctx)
+          : summaryProps(ctx);
   // kind, component and props always match; widen them so the host can spread props generically.
   return {
     kind,

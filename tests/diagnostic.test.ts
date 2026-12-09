@@ -21,7 +21,7 @@ describe("DiagnosticService", () => {
     expect(report.items.filter((item) => item.category === "folder")).toHaveLength(6);
     expect(report.items.find((item) => item.id === "folder.solution-assets")?.status).toBe("pass");
     expect(report.items.filter((item) => item.category === "template")).toHaveLength(4);
-    expect(report.items.filter((item) => item.category === "optional-plugin")).toHaveLength(4);
+    expect(report.items.filter((item) => item.category === "optional-plugin")).toHaveLength(3);
     expect(report.items.find((item) => item.id === "alias.organization_type")?.status).toBe("pass");
     expect(report.items.find((item) => item.id === "alias.relationship_status")?.status).toBe("info");
     expect(report.items.find((item) => item.id === "plugin.obsidian-tasks-plugin")?.detail).toContain("核心功能仍可运行");

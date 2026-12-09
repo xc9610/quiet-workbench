@@ -8,6 +8,7 @@ export type WidgetTypeId =
   | "view.timeline"
   | "view.metrics"
   | "view.heatmap"
+  | "view.recent-notes"
   | "view.detail"
   | "view.relations"
   | "control.selector"
@@ -78,6 +79,7 @@ export const WIDGET_PRESETS: ReadonlyArray<Readonly<WidgetPresetDefinition>> = O
   { id: "tasks.recurring", title: "重复任务", description: "识别周期性任务约定", typeId: "view.list", config: config("tasks", { query: { mode: "recurring" } }) },
   { id: "tasks.project-matrix", title: "项目任务矩阵", description: "按项目分组汇总任务", typeId: "view.list", config: config("tasks", { display: { variant: "project-matrix" } }) },
   { id: "tasks.client-actions", title: "客户行动", description: "按客户分组汇总行动", typeId: "view.list", config: config("tasks", { display: { variant: "client-groups" } }) },
+  { id: "vault.recent-notes", title: "置顶与最近笔记", description: "固定常用入口并列出最近修改的笔记", typeId: "view.recent-notes", config: config("mixed", { query: { limit: 12 } }) },
   { id: "tasks.time-board", title: "任务时间看板", description: "逾期、今天、本周、以后和未安排", typeId: "view.board", config: config("tasks", { query: { groupBy: "time" } }) },
   { id: "tasks.calendar", title: "任务日历", description: "按截止日期查看任务期限", typeId: "view.calendar", config: config("tasks") },
   { id: "schedule.overview", title: "日程总览", description: "未来七天的计划任务、会议与 Full Calendar 日程", typeId: "view.calendar", config: config("mixed", { query: { limit: 100 } }) },

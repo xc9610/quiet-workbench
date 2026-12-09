@@ -7,12 +7,18 @@ import type {
   TaskUpdatePatch,
   TransactionReceipt
 } from "../core/types";
-import type { QuietWorkbenchSettings } from "../settings";
+import type { HeroShortcut, QuietWorkbenchSettings } from "../settings";
 import type { QuickMemoEntry } from "../domain/memo";
 import type { MeetingMigrationBatchResult } from "../services/meeting-migration-service";
 import type { KnowledgePublicationInput, KnowledgePublicationPreview } from "../services/knowledge-publishing-service";
 import type { ProjectReviewInput } from "../domain/project-review";
-import type { FullCalendarSnapshot } from "../services/full-calendar-adapter";
+import type {
+  CalendarEventRecord,
+  CalendarEventSummary,
+  CalendarSnapshot,
+  DiscoveredCalendarCollection,
+  RemoteCalendarSource
+} from "../calendar/model/event";
 
 export interface DiagnosticItem {
   id: string;
@@ -49,6 +55,7 @@ export interface EntitySummary {
   reviewDue?: string;
   reviewNote?: string;
   reviewTrigger?: string;
+  externalUid?: string;
 }
 
 export interface QuickMemoSnapshot {
@@ -69,6 +76,13 @@ export interface ContextSnapshot {
   meetings: EntitySummary[];
 }
 
+export interface RecentNoteSummary {
+  path: string;
+  name: string;
+  folder: string;
+  mtime: number;
+}
+
 export interface WorkbenchSnapshot {
   refreshError?: string;
   scannedAt?: number;
@@ -80,7 +94,8 @@ export interface WorkbenchSnapshot {
   knowledge: EntitySummary[];
   tasks: TaskRecord[];
   activity: ActivityDay[];
-  calendar: FullCalendarSnapshot;
+  recentNotes?: RecentNoteSummary[];
+  calendar: CalendarSnapshot;
   transactionHistory: TransactionReceipt[];
   memo: QuickMemoSnapshot;
   context: ContextSnapshot;
@@ -96,6 +111,11 @@ export interface CreateEntityInput {
   date?: string;
   startTime?: string;
   endTime?: string;
+  allDay?: boolean;
+  location?: string;
+  description?: string;
+  externalUid?: string;
+  calendarName?: string;
   openAfterCreate?: boolean;
 }
 
@@ -124,12 +144,19 @@ export interface WorkbenchController {
   /** Used when a view opens: a full scan only if none has completed yet, otherwise a light refresh. */
   refreshOnOpen?(): Promise<void>;
   openWorkbench(): Promise<void>;
-  openTaskBoard(view?: "board" | "calendar"): Promise<void>;
+  openTaskBoard(view?: "list" | "board" | "calendar"): Promise<void>;
   openProjectReview(): Promise<void>;
   setProjectAnimal(path: string, animalId: string): Promise<void>;
   openCalendar(): Promise<void>;
+  openCalendarConfig(): void;
+  syncCalendars(): Promise<void>;
+  discoverCalDav(serverUrl: string, username: string, password: string): Promise<DiscoveredCalendarCollection[]>;
+  saveRemoteCalendar(source: RemoteCalendarSource, password?: string): Promise<void>;
+  deleteRemoteCalendar(sourceId: string): Promise<void>;
+  createMeetingFromEvent(event: CalendarEventSummary | CalendarEventRecord): Promise<TransactionReceipt>;
   openGlobalSearch(): Promise<void>;
-  authorizeCalendar(): Promise<void>;
+  runHeroShortcut?(shortcut: HeroShortcut): Promise<void>;
+  togglePinnedNote?(path: string): Promise<void>;
   openContextPanel(): Promise<void>;
   createBlankNote(): Promise<void>;
   createNote(input: CreateNoteInput): Promise<TransactionReceipt>;
@@ -144,6 +171,7 @@ export interface WorkbenchController {
   editTaskWithTasks(task: TaskRecord): Promise<"committed" | "cancelled" | "unavailable">;
   scheduleTaskInCalendar(task: TaskRecord, date: string): Promise<void>;
   updateTask(task: TaskRecord, patch: TaskUpdatePatch): Promise<TransactionReceipt>;
+  moveTask(task: TaskRecord, targetPath: string): Promise<TransactionReceipt>;
   migrateMeetingTask(task: TaskRecord, targetPath: string): Promise<TransactionReceipt | undefined>;
   migrateMeetingTasks(tasks: TaskRecord[], targetPath: string): Promise<MeetingMigrationBatchResult>;
   retryMeetingMigration(batch: MeetingMigrationBatchResult): Promise<MeetingMigrationBatchResult>;
@@ -173,11 +201,13 @@ export const EMPTY_SNAPSHOT: WorkbenchSnapshot = {
   knowledge: [],
   tasks: [],
   activity: [],
+  recentNotes: [],
   calendar: {
-    state: "unavailable",
-    available: false,
-    authorized: false,
-    events: []
+    state: "empty",
+    available: true,
+    authorized: true,
+    events: [],
+    detailedEvents: []
   },
   transactionHistory: [],
   memo: { path: "", exists: false, recent: [] },

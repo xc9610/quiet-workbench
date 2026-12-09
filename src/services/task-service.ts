@@ -11,7 +11,8 @@ import {
 import { RevisionConflictError } from "../domain/transactions";
 import { WriteTransactionExecutor } from "./transaction-service";
 import { TasksApiAdapter } from "./tasks-api-adapter";
-import type { VaultPort } from "./vault-port";
+import { normalizeVaultPath, type VaultPort } from "./vault-port";
+import { taskHeadingsForEntity } from "../domain/entities";
 
 export interface AddProjectTaskInput {
   text: string;
@@ -137,6 +138,55 @@ export class ProjectTaskService {
       }
       return this.changeStatus(updated, current, patch, task.path, completedOn);
     }, "Update task");
+  }
+
+  async moveTask(task: TaskRecord, targetPath: string): Promise<DetailedTransactionReceipt> {
+    if (task.scope === "meeting-draft") throw new Error("会议行动需先确认归属，不能直接移动。");
+    const path = normalizeVaultPath(targetPath);
+    if (path === task.path) throw new Error("请选择另一个项目或客户。");
+    const { before, parsed, current } = await this.readCurrentTaskContext(task);
+    const targetBefore = await this.vault.read(path);
+    const start = current.line - 1;
+    let end = start + 1;
+    // Move the entire indented block, including notes and child tasks, never only its first line.
+    while (end < parsed.lines.length) {
+      const line = parsed.lines[end] ?? "";
+      if (line.trim() && (line.match(/^\s*/u)?.[0].length ?? 0) <= current.indent.length) break;
+      end += 1;
+    }
+    while (end > start + 1 && !(parsed.lines[end - 1] ?? "").trim()) end -= 1;
+    const block = parsed.lines.slice(start, end).map((line) => line.slice(Math.min(current.indent.length, line.match(/^\s*/u)?.[0].length ?? 0)));
+    const targetBlockId = `qwb-move-${stableHash(`${task.path}\n${path}\n${current.raw}`)}`;
+    const relocatedAnchors: Array<{ old: string; target: string }> = [];
+    for (let index = 1; index < block.length; index += 1) {
+      const id = block[index]?.match(/\s+\^([A-Za-z0-9-]+)\s*$/u)?.[1];
+      if (!id) continue;
+      const target = `qwb-move-${stableHash(`${task.path}\n${path}\n${id}`)}`;
+      relocatedAnchors.push({ old: id, target });
+      block[index] = (block[index] ?? "").replace(/\s+\^[A-Za-z0-9-]+\s*$/u, ` ^${target}`);
+    }
+    block[0] = `${(block[0] ?? "").replace(/\s+\^[A-Za-z0-9-]+\s*$/u, "").trimEnd()} ^${targetBlockId}`;
+    const ids = [...block.join("\n").matchAll(/(?:^|\s)\^([A-Za-z0-9-]+)(?=\s|$)/gu)].map((match) => match[1]);
+    if (ids.some((id) => targetBefore.split(/\r?\n/u).some((line) => new RegExp(`(?:^|\\s)\\^${escapeRegExp(id)}\\s*$`, "u").test(line)))) {
+      throw new Error("目标文件已有同名任务块标识，请先核对，未进行写入。");
+    }
+    const existingHeading = targetBefore.split(/\r?\n/u).find((line) =>
+      /^##\s+/u.test(line) && taskHeadingsForEntity("project").includes(line.replace(/^##\s+/u, "").trim()));
+    const targetAfter = appendToSection(targetBefore, existingHeading?.trim() ?? "## 待办", block.join("\n"));
+    if (path.includes("[") || path.includes("]") || path.includes("|") || path.includes("#") || /[\r\n]/u.test(path)) {
+      throw new Error("目标路径包含链接特殊字符，请在来源文件中手动调整归属。");
+    }
+    const linkPath = path.replace(/\.md$/iu, "");
+    parsed.lines.splice(start, end - start,
+      `${current.indent}- 已调整归属：[[${linkPath}#^${targetBlockId}|查看任务]]${current.blockId ? ` ^${current.blockId}` : ""}`,
+      ...relocatedAnchors.map((anchor) => `${current.indent}  - [[${linkPath}#^${anchor.target}|查看子项]] ^${anchor.old}`));
+    return this.transactions.execute({
+      label: `Move task to ${path}`,
+      operations: [
+        { kind: "write", path, content: targetAfter, expectedRevision: contentRevision(targetBefore) },
+        { kind: "write", path: task.path, content: parsed.lines.join("\n"), expectedRevision: contentRevision(before) }
+      ]
+    });
   }
 
   private changeStatus(raw: string, current: ParsedTask, patch: TaskUpdatePatch, path: string, completedOn: Date): string {
