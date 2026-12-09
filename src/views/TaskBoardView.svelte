@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { ASTERISM_VERSION } from "../core/version";
   import { currentDayPhase } from "../core/day-phase";
   import { Platform, setIcon } from "obsidian";
   import type { TaskRecord, TaskScope } from "../core/types";
@@ -111,6 +110,14 @@
   $: listTasks = filteredTasks.filter((task) => matchesTaskList(task, listView, today)).sort((a, b) => compareTaskRows(a, b, today));
   $: groups = groupTasks(listTasks, grouping);
   $: navViews = TASK_LIST_VIEWS.map((view) => ({ ...view, count: filteredTasks.filter((task) => matchesTaskList(task, view.id, today)).length }));
+  $: heroOverdueCount = navViews.find((v) => v.id === "overdue")?.count ?? 0;
+  $: heroTodayCount = navViews.find((v) => v.id === "today")?.count ?? 0;
+  $: heroUpcomingCount = navViews.find((v) => v.id === "upcoming")?.count ?? 0;
+  $: heroOpenCount = navViews.find((v) => v.id === "all")?.count ?? 0;
+  function jumpToTaskListView(target: TaskListView): void {
+    listView = target;
+    selectView("list");
+  }
   $: currentView = TASK_LIST_VIEWS.find((view) => view.id === listView)!;
   $: targets = [...snapshot.projects, ...snapshot.clients].map((entry) => ({ value: entry.path, label: entry.name, description: entry.kind === "project" ? "项目" : "客户" }));
 
@@ -423,24 +430,39 @@
 
 <div bind:this={shellEl} class="qwb-task-board" class:is-focused={focused}>
   <header class="qwb-task-board-header qwb-ambient-surface" data-phase={dayPhase}>
-    <div>
-      <span class="qwb-task-board-eyebrow">ASTERISM · TASKS · {ASTERISM_VERSION}</span>
-      <h1>任务</h1>
-      <p>项目任务、客户行动和会议草稿 · 列表与看板同步。</p>
+    <div class="qwb-task-board-header-top">
+      <div class="qwb-task-board-heading">
+        <h1>任务</h1>
+        <p>项目任务、客户行动和会议草稿 · 列表与看板同步</p>
+      </div>
+      <div class="qwb-task-board-actions qwb-page-nav" role="toolbar" aria-label="Asterism 页面导航与任务看板操作">
+        <span class:enabled={controller.settings.writesEnabled} class="qwb-task-board-write-state">
+          <i></i>{controller.settings.writesEnabled ? "可编辑" : "只读诊断"}
+        </span>
+        <span class="qwb-page-nav-divider" aria-hidden="true"></span>
+        <button class="qwb-task-board-icon-button" use:obsidianIcon={"asterism-mark"} aria-label="打开工作台" title="工作台" on:click={() => controller.openWorkbench()}></button>
+        <button class="qwb-task-board-icon-button is-current" use:obsidianIcon={"list-todo"} aria-label="当前页面：任务看板" title="任务看板" aria-current="page" on:click={() => controller.openTaskBoard()}></button>
+        <button class="qwb-task-board-icon-button" use:obsidianIcon={"clipboard-check"} aria-label="打开项目审阅" title="项目审阅" on:click={() => controller.openProjectReview()}></button>
+        <button class="qwb-task-board-icon-button" use:obsidianIcon={"calendar-days"} aria-label="打开完整日程" title="完整日程" on:click={() => controller.openCalendar()}></button>
+        <button class="qwb-task-board-icon-button" use:obsidianIcon={"panel-right-open"} aria-label="打开上下文侧栏" title="上下文侧栏" on:click={() => controller.openContextPanel()}></button>
+        <span class="qwb-page-nav-divider" aria-hidden="true"></span>
+        <button class="qwb-task-board-icon-button" use:obsidianIcon={"refresh-cw"} aria-label="刷新任务" title="刷新" on:click={refresh}></button>
+        <button class="qwb-task-board-icon-button" use:obsidianIcon={"undo-2"} disabled={!controller.settings.writesEnabled || Boolean(busyKey) || !snapshot.lastReceipt} aria-label="撤销上一次操作" title="撤销上一次操作" on:click={undo}></button>
+      </div>
     </div>
-    <div class="qwb-task-board-actions qwb-page-nav" role="toolbar" aria-label="Asterism 页面导航与任务看板操作">
-      <span class:enabled={controller.settings.writesEnabled} class="qwb-task-board-write-state">
-        <i></i>{controller.settings.writesEnabled ? "可编辑" : "只读诊断"}
-      </span>
-      <span class="qwb-page-nav-divider" aria-hidden="true"></span>
-      <button class="qwb-task-board-icon-button" use:obsidianIcon={"asterism-mark"} aria-label="打开工作台" title="工作台" on:click={() => controller.openWorkbench()}></button>
-      <button class="qwb-task-board-icon-button is-current" use:obsidianIcon={"list-todo"} aria-label="当前页面：任务看板" title="任务看板" aria-current="page" on:click={() => controller.openTaskBoard()}></button>
-      <button class="qwb-task-board-icon-button" use:obsidianIcon={"clipboard-check"} aria-label="打开项目审阅" title="项目审阅" on:click={() => controller.openProjectReview()}></button>
-      <button class="qwb-task-board-icon-button" use:obsidianIcon={"calendar-days"} aria-label="打开完整日程" title="完整日程" on:click={() => controller.openCalendar()}></button>
-      <button class="qwb-task-board-icon-button" use:obsidianIcon={"panel-right-open"} aria-label="打开上下文侧栏" title="上下文侧栏" on:click={() => controller.openContextPanel()}></button>
-      <span class="qwb-page-nav-divider" aria-hidden="true"></span>
-      <button class="qwb-task-board-icon-button" use:obsidianIcon={"refresh-cw"} aria-label="刷新任务" title="刷新" on:click={refresh}></button>
-      <button class="qwb-task-board-icon-button" use:obsidianIcon={"undo-2"} disabled={!controller.settings.writesEnabled || Boolean(busyKey) || !snapshot.lastReceipt} aria-label="撤销上一次操作" title="撤销上一次操作" on:click={undo}></button>
+    <div class="qwb-task-board-summary" role="group" aria-label="任务状态速览">
+      <button type="button" class="qwb-task-hero-pill" class:is-danger={heroOverdueCount > 0} class:is-active={layout === "list" && listView === "overdue"} on:click={() => jumpToTaskListView("overdue")}>
+        <span>逾期</span><b>{heroOverdueCount}</b>
+      </button>
+      <button type="button" class="qwb-task-hero-pill" class:is-accent={heroTodayCount > 0} class:is-active={layout === "list" && listView === "today"} on:click={() => jumpToTaskListView("today")}>
+        <span>今天</span><b>{heroTodayCount}</b>
+      </button>
+      <button type="button" class="qwb-task-hero-pill" class:is-active={layout === "list" && listView === "upcoming"} on:click={() => jumpToTaskListView("upcoming")}>
+        <span>接下来</span><b>{heroUpcomingCount}</b>
+      </button>
+      <button type="button" class="qwb-task-hero-pill" class:is-active={layout === "list" && listView === "all"} on:click={() => jumpToTaskListView("all")}>
+        <span>全部待办</span><b>{heroOpenCount}</b>
+      </button>
     </div>
   </header>
 
