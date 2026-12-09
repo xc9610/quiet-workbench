@@ -85,7 +85,6 @@
     type TaskQuadrant,
     type TaskTimeBucket
   } from "../domain/widget-data";
-  import { selectHeroCopy, type HeroCopy, type HeroCopyContext } from "../core/hero-copy";
   import { buildHeroContext, buildHeroMetrics, type HeroMetric } from "../domain/hero-metrics";
   import { buildMonthCalendar, calendarDateLabel, calendarMonthLabel, shiftCalendarMonth, type MonthCalendarCell } from "../domain/calendar";
   import {
@@ -198,13 +197,9 @@
   let gridResizeObserver: ResizeObserver | undefined;
   let unsubscribe = () => {};
   let heroMetrics: HeroMetric[] = [];
-  let heroContext: HeroCopyContext = { overdue: 0, dueToday: 0, upcoming: 0, missingNext: 0 };
-  let heroCopy: HeroCopy = { title: "今天，继续推进", subtitle: "先看清下一步，再把分散的信息带回项目。" };
   let heroStatus: { label: string; tone: "enabled" | "readonly" | "error" } = { label: "只读诊断", tone: "readonly" };
 
-  $: heroContext = buildHeroContext(snapshot, formatDate(new Date(), "YYYY-MM-DD"));
-  $: heroMetrics = buildHeroMetrics(heroContext);
-  $: heroCopy = selectHeroCopy(controller.settings.hero, formatDate(new Date(), "YYYY-MM-DD"), heroContext);
+  $: heroMetrics = buildHeroMetrics(buildHeroContext(snapshot, formatDate(new Date(), "YYYY-MM-DD")));
   $: heroStatus = snapshot.diagnostics.some((item) => item.status === "error")
     ? { label: "诊断异常", tone: "error" }
     : controller.settings.writesEnabled
@@ -609,12 +604,6 @@
       "control.actions": "zap",
       "capture.memo": "notebook-pen"
     }[id] ?? "asterism-mark";
-  }
-
-  $: heroStatusIcon =(): string => {
-    if (heroStatus.tone === "error") return "alert-triangle";
-    if (heroStatus.tone === "enabled") return "check";
-    return "eye";
   }
 
   function nextWidgetY(): number {
@@ -1813,18 +1802,41 @@
 </script>
 
 <div bind:this={shellEl} class:layout-editing={layoutEditMode} class="qwb-shell" data-scene={activeScene}>
-  <header class="qwb-hero">
-    <div class="qwb-hero-topline"><span>{controller.settings.workspaceLabel ? `ASTERISM · ${controller.settings.workspaceLabel} · ${UI_VERSION}` : `ASTERISM · 星序 · ${UI_VERSION}`}</span><div class="qwb-hero-topline-meta"><span use:obsidianIcon={heroStatusIcon()} class:enabled={heroStatus.tone === "enabled"} class:error={heroStatus.tone === "error"} class="qwb-hero-inline-status" role="status" aria-label={heroStatus.label} title={heroStatus.label}></span><time>{heroDate()}</time></div></div>
-    <div class="qwb-hero-symbol" aria-hidden="true"><span use:obsidianIcon={"asterism-mark"}></span><i use:obsidianIcon={"sparkles"}></i></div>
-    <div class="qwb-hero-main">
-      {#key `${heroCopy.title}|${heroCopy.subtitle}`}
-        <div class="qwb-hero-copy">
-          <span>每日总览</span>
-          <h1>{heroCopy.title}</h1>
-          <p>{heroCopy.subtitle}</p>
+  <header class="qwb-command-bar">
+    <div class="qwb-cmd-top">
+      <div class="qwb-cmd-identity">
+        <span class="qwb-cmd-brand">
+          <i class="qwb-cmd-mark" use:obsidianIcon={"asterism-mark"} aria-hidden="true"></i>
+          <strong>{controller.settings.workspaceLabel ? `Asterism · ${controller.settings.workspaceLabel}` : "Asterism"}</strong>
+        </span>
+        <span class="qwb-cmd-sep" aria-hidden="true">·</span>
+        <time class="qwb-cmd-date">{heroDate()}</time>
+        <span
+          class="qwb-cmd-dot"
+          class:enabled={heroStatus.tone === "enabled"}
+          class:error={heroStatus.tone === "error"}
+          role="status"
+          aria-label={heroStatus.label}
+          title={`${heroStatus.label} · v${UI_VERSION}`}
+        ></span>
+        <div class="qwb-cmd-metrics" role="group" aria-label="今日状态">
+          {#each heroMetrics as metric}
+            <button
+              type="button"
+              class="qwb-cmd-pill"
+              class:is-danger={metric.tone === "danger" && metric.value > 0}
+              class:is-accent={metric.tone === "accent" && metric.value > 0}
+              title={metric.note === "next action" ? "打开项目审阅" : "打开任务列表"}
+              on:click={() => metric.note === "next action" ? controller.openProjectReview() : controller.openTaskBoard("list")}
+            >
+              <span>{metric.label}</span>
+              <b>{metric.value}</b>
+            </button>
+          {/each}
         </div>
-      {/key}
-      <div class="qwb-header-actions qwb-page-nav" role="toolbar" aria-label="Asterism 页面导航与操作">
+      </div>
+
+      <div class="qwb-header-actions qwb-page-nav qwb-cmd-nav" role="toolbar" aria-label="Asterism 页面导航与操作">
         <button use:obsidianIcon={"asterism-mark"} class="qwb-hero-action is-current" aria-label="当前页面：工作台" title="工作台" aria-current="page" on:click={() => controller.openWorkbench()}></button>
         {#each activeHeroShortcuts() as shortcut (shortcut.id)}
           <button
@@ -1841,25 +1853,35 @@
         <button use:obsidianIcon={"rotate-ccw"} class="qwb-hero-action" aria-label="撤销最近一次业务写入" title="撤销业务写入" disabled={busy} on:click={() => run(() => controller.undoLastTransaction(), "已撤销最近一次操作")}></button>
       </div>
     </div>
-    <HeroQuickSearch
-      bind:this={heroSearchRef}
-      {snapshot}
-      onOpenPath={(path) => void controller.openPath(path)}
-      onOpenGlobalSearch={() => void run(() => controller.openGlobalSearch(), "已打开全库搜索")}
-    />
-    <div class="qwb-hero-metrics">
-      {#each heroMetrics as metric}
-        <button
-          type="button"
-          class:danger={metric.tone === "danger"}
-          class:accent={metric.tone === "accent"}
-          class="qwb-hero-metric qwb-hero-metric-btn"
-          title={metric.note === "next action" ? "打开项目审阅" : "打开任务列表"}
-          on:click={() => metric.note === "next action" ? controller.openProjectReview() : controller.openTaskBoard("list")}
-        >
-          <span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.note}</small>
+
+    <div class="qwb-cmd-bottom">
+      <HeroQuickSearch
+        bind:this={heroSearchRef}
+        {snapshot}
+        onOpenPath={(path) => void controller.openPath(path)}
+        onOpenGlobalSearch={() => void run(() => controller.openGlobalSearch(), "已打开全库搜索")}
+      />
+
+      <div class="qwb-hero-quick-create" role="group" aria-label="快捷新建">
+        <button type="button" class="qwb-hero-create-btn is-primary" on:click={() => openTask()}>
+          <i use:obsidianIcon={"plus"} aria-hidden="true"></i><span>任务</span>
         </button>
-      {/each}
+        <button type="button" class="qwb-hero-create-btn" on:click={openNote}>
+          <i use:obsidianIcon={"file-plus-2"} aria-hidden="true"></i><span>笔记</span>
+        </button>
+        <button type="button" class="qwb-hero-create-btn" on:click={() => openCreate("project")}>
+          <i use:obsidianIcon={"folder-plus"} aria-hidden="true"></i><span>项目</span>
+        </button>
+        <button type="button" class="qwb-hero-create-btn" on:click={() => openCreate("meeting")}>
+          <i use:obsidianIcon={"calendar-plus"} aria-hidden="true"></i><span>会议</span>
+        </button>
+        <button type="button" class="qwb-hero-create-btn" on:click={() => openCreate("client")}>
+          <i use:obsidianIcon={"user-plus"} aria-hidden="true"></i><span>客户</span>
+        </button>
+        <button type="button" class="qwb-hero-create-btn" on:click={() => openCreate("supplier")}>
+          <i use:obsidianIcon={"building-2"} aria-hidden="true"></i><span>供应商</span>
+        </button>
+      </div>
     </div>
   </header>
 
