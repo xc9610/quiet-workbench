@@ -28,7 +28,7 @@
 .qwb-shell {
   width: min(100%, 1920px);
   margin-inline: auto;
-  padding: clamp(14px, 1.8vw, 26px);
+  padding: clamp(14px, 1.8vw, 24px);
 }
 
 .qwb-shell button,
@@ -344,22 +344,23 @@
 
 /* Standalone task board: clear work lanes and unmistakable drag affordance. */
 .qwb-task-board {
+  width: min(100%, 1920px);
   max-width: 1920px;
-  padding: clamp(14px, 1.8vw, 26px);
+  padding: clamp(14px, 1.8vw, 24px);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--interactive-accent) 5%, var(--background-primary)), transparent 220px),
     var(--background-primary);
 }
 
 .qwb-task-board-header {
-  margin-bottom: 12px;
-  padding: 18px 20px;
+  margin-bottom: 14px;
+  padding: 16px 20px;
   border: 1px solid var(--qwb-line-soft);
-  border-radius: var(--qwb-radius-md);
+  border-radius: 16px;
   background: color-mix(in srgb, var(--qwb-surface-1) 88%, transparent);
 }
 
-.qwb-task-board-header h1 { font-size: clamp(27px, 3vw, 38px); letter-spacing: -.04em; }
+.qwb-task-board-header h1 { font-size: clamp(21px, 2.2vw, 26px); font-weight: 680; line-height: 1.2; letter-spacing: -.025em; }
 .qwb-task-board-actions { padding: 3px; border: 1px solid var(--qwb-line-soft); border-radius: 12px; background: var(--qwb-surface-0); }
 .qwb-task-board-write-state { border: 0; background: transparent; }
 .qwb-task-board-icon-button { display: grid; padding: 0 !important; place-items: center; border-color: transparent !important; background: transparent !important; }

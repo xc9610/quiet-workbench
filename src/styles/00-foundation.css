@@ -5,6 +5,7 @@
   --qwb-accent-soft: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
   --qwb-border: color-mix(in srgb, var(--background-modifier-border) 82%, transparent);
   height: 100%;
+  padding: 0 !important;
   overflow: auto;
   background: var(--background-primary);
 }

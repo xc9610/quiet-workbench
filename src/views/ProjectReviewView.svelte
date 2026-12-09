@@ -609,9 +609,9 @@
   .review-shell { --review-accent: var(--interactive-accent); --review-line: color-mix(in srgb, var(--background-modifier-border) 80%, transparent); width: 100%; max-width: 1840px; min-width: 760px; min-height: 100%; margin: 0 auto; padding: clamp(18px, 2vw, 28px); color: var(--text-normal); background: var(--background-primary); box-sizing: border-box; }
   button, input { font: inherit; }
   button { color: inherit; box-shadow: none !important; }
-  .review-header { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px; margin-bottom: 14px; border-radius: 16px; }
+  .review-header { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; margin-bottom: 14px; border-radius: 16px; }
   .eyebrow { display: block; color: var(--text-accent); font-size: 10px; font-weight: 750; letter-spacing: .14em; }
-  .review-heading h1 { margin: 4px 0 3px; font-size: clamp(22px, 2.4vw, 28px); font-weight: 680; line-height: 1.15; letter-spacing: -.025em; }
+  .review-heading h1 { margin: 4px 0 3px; font-size: clamp(21px, 2.2vw, 26px); font-weight: 680; line-height: 1.2; letter-spacing: -.025em; }
   .review-heading p { margin: 0; color: var(--text-muted); font-size: 12.5px; }
   .review-header-actions { display: flex; align-items: center; gap: 6px; }
   .write-state { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--review-line); border-radius: 999px; background: var(--background-primary); color: var(--text-muted); font-size: 12px; font-weight: 700; }
@@ -750,10 +750,10 @@
     --review-shadow: 0 1px 1px rgb(0 0 0 / 3%), 0 9px 26px rgb(0 0 0 / 4%);
   }
   .review-shell {
-    width: min(100%, 1880px);
-    max-width: 1880px;
+    width: min(100%, 1920px);
+    max-width: 1920px;
     min-width: 0;
-    padding: clamp(14px, 1.7vw, 26px);
+    padding: clamp(14px, 1.8vw, 24px);
     background:
       linear-gradient(180deg, color-mix(in srgb, var(--review-accent) 5%, var(--background-primary)), transparent 260px),
       var(--background-primary);
