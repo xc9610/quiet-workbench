@@ -10,6 +10,7 @@
     type CalendarEntry
   } from "../../domain/calendar-entries";
   import { buildMonthCalendar, calendarDateLabel, calendarMonthLabel, shiftCalendarMonth } from "../../domain/calendar";
+  import { taskTitle } from "../../domain/task-presentation";
   import MiniCal from "./MiniCal.svelte";
   import TimeGrid from "./TimeGrid.svelte";
   import EventSearch from "./EventSearch.svelte";
@@ -451,10 +452,10 @@
                 <button
                   type="button"
                   class="qwb-cal-backlog-title"
-                  title={`${task.text}（${task.sourceName}）`}
+                  title={`${taskTitle(task)}（${task.sourceName}）`}
                   on:click={() => controller.openPath(task.path)}
                 >
-                  {task.text}
+                  {taskTitle(task)}
                 </button>
                 <div class="qwb-cal-backlog-foot">
                   <small class="qwb-cal-backlog-meta" title={task.sourceName}>

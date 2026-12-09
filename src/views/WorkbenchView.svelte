@@ -28,6 +28,7 @@
   } from "../ui/controller";
   import { projectStatusLabel } from "../domain/project-status";
   import { reviewTaskTitle } from "../domain/project-review";
+  import { taskTitle } from "../domain/task-presentation";
   import { projectFolderForType, PROJECT_TYPES, type ProjectType } from "../domain/project-type";
   let focusExpanded = false;
   import { EMPTY_SNAPSHOT } from "../ui/controller";
@@ -1157,14 +1158,69 @@
       .filter(([, tasks]) => tasks.length > 0);
   }
 
-  $: workloadDays =(item: LayoutItem): Array<{ date: string; count: number; width: number }> => {
+  const WORKLOAD_WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+  $: workloadSummary =(item: LayoutItem): {
+    total: number;
+    overdue: number;
+    days: Array<{ date: string; label: string; shortDate: string; count: number; height: number; isToday: boolean; heavy: boolean }>;
+  } => {
     const { today } = dayRange(0);
-    const counts = Array.from({ length: 7 }, (_, index) => {
+    const tasks = scopedTasks(item).filter((task) => !task.completed && !task.cancelled);
+    const overdue = tasks.filter((task) => {
+      const due = effectiveTaskDate(task);
+      return Boolean(due && due < today);
+    }).length;
+    const raw = Array.from({ length: 7 }, (_, index) => {
       const date = dateAfter(today, index);
-      return { date, count: scopedTasks(item).filter((task) => effectiveTaskDate(task) === date).length };
+      const [y, m, d] = date.split("-").map(Number);
+      const weekday = index === 0 ? "今天" : index === 1 ? "明天" : WORKLOAD_WEEKDAYS[new Date(y, (m ?? 1) - 1, d ?? 1).getDay()] ?? "";
+      return {
+        date,
+        label: weekday,
+        shortDate: date.slice(5),
+        count: tasks.filter((task) => effectiveTaskDate(task) === date).length,
+        isToday: index === 0
+      };
     });
-    const max = Math.max(1, ...counts.map((entry) => entry.count));
-    return counts.map((entry) => ({ ...entry, width: Math.round((entry.count / max) * 100) }));
+    const max = Math.max(1, ...raw.map((entry) => entry.count));
+    const total = raw.reduce((sum, entry) => sum + entry.count, 0);
+    return {
+      total,
+      overdue,
+      days: raw.map((entry) => ({
+        ...entry,
+        height: entry.count === 0 ? 6 : Math.max(18, Math.round((entry.count / max) * 100)),
+        heavy: entry.count >= 6
+      }))
+    };
+  }
+
+  $: progressOverview =(item: LayoutItem) => {
+    const projects = scopedProjects(item);
+    const evaluated = projects.map((project) => ({ project, health: projectHealth(project) }));
+    const counts = { healthy: 0, attention: 0, risk: 0, unknown: 0 };
+    for (const entry of evaluated) counts[entry.health.level] += 1;
+    const total = evaluated.length || 1;
+    const ranked = [...evaluated]
+      .sort((a, b) =>
+        (b.health.overdue - a.health.overdue)
+        || (b.health.open - a.health.open)
+        || (a.health.progress - b.health.progress)
+        || a.project.name.localeCompare(b.project.name, "zh-CN")
+      )
+      .slice(0, Math.min(configLimit(item), 8));
+    return {
+      totalProjects: evaluated.length,
+      counts,
+      pct: {
+        healthy: Math.round((counts.healthy / total) * 100),
+        attention: Math.round((counts.attention / total) * 100),
+        risk: Math.round((counts.risk / total) * 100),
+        unknown: Math.round((counts.unknown / total) * 100)
+      },
+      rows: ranked
+    };
   }
 
   $: relatedKnowledge =(projectPath: string) => {
@@ -1843,7 +1899,7 @@
     calendarDotClass,
     calendarAgenda: (target: LayoutItem) => scheduleAgendaGroups(target).map((group) => ({ ...group, label: calendarDateLabel(group.date) })),
     calendarIntegration: { state: snapshot.calendar.state, title: calendarIntegrationTitle() },
-    calendarTodayTasks: () => calendarTasks().map((task) => ({ path: task.path, due: task.due, text: task.text })),
+    calendarTodayTasks: () => calendarTasks().map((task) => ({ path: task.path, due: task.due, text: taskTitle(task) })),
     calendarToday: { day: new Date().getDate(), label: new Intl.DateTimeFormat("zh-CN", { month: "long", weekday: "long" }).format(new Date()) },
     onMoveMonth: (target: LayoutItem, offset: number) => moveCalendarMonth(target, offset),
     onCalendarToday: (target: LayoutItem) => resetCalendarToday(target),
@@ -2107,7 +2163,7 @@
                       {#each tasksInBucket(item, column[0] as TaskTimeBucket) as task (task.id)}
                         <article class="qwb-board-card">
                           <button class="qwb-board-card-main" on:click={() => controller.openPath(task.path)}>
-                            <strong>{task.text}</strong>
+                            <strong>{taskTitle(task)}</strong>
                             <small>{task.sourceName}</small>
                             {#if effectiveTaskDate(task)}<time>{effectiveTaskDate(task)}</time>{/if}
                           </button>
@@ -2136,8 +2192,32 @@
                 {:else}<p class="qwb-empty">没有关联客户的行动。</p>{/each}
               </div>
             {:else if item.widgetId === "tasks.workload" || (item.widgetId === "view.metrics" && metricKind(item) === "workload")}
-              <div class="qwb-workload">
-                {#each workloadDays(item) as day}<div><time>{day.date.slice(5)}</time><span><i style={`width:${day.width}%`}></i></span><strong>{day.count}</strong></div>{/each}
+              {@const summary = workloadSummary(item)}
+              <div class="qwb-workload-card">
+                <header class="qwb-workload-summary">
+                  <span>未来 7 天共 <strong>{summary.total}</strong> 项待办</span>
+                  {#if summary.overdue > 0}
+                    <button type="button" class="qwb-workload-overdue" on:click={() => controller.openTaskBoard()}>逾期 {summary.overdue}</button>
+                  {/if}
+                </header>
+                <div class="qwb-workload-bars" role="list" aria-label="未来 7 天任务分布">
+                  {#each summary.days as day}
+                    <button
+                      type="button"
+                      class="qwb-workload-col"
+                      class:is-today={day.isToday}
+                      class:is-heavy={day.heavy}
+                      class:is-empty={day.count === 0}
+                      title={`${day.date}（${day.label}）：${day.count} 项任务`}
+                      on:click={() => controller.openCalendar()}
+                    >
+                      <strong class="qwb-workload-count">{day.count}</strong>
+                      <span class="qwb-workload-track"><i style={`height:${day.height}%`}></i></span>
+                      <span class="qwb-workload-day">{day.label}</span>
+                      <time>{day.shortDate}</time>
+                    </button>
+                  {/each}
+                </div>
               </div>
             {:else if item.widgetId === "tasks.timeline" || (item.widgetId === "view.timeline" && dataSource(item) === "tasks")}
               <div class="qwb-timeline">
@@ -2145,10 +2225,10 @@
               </div>
             {:else if ["tasks.inbox", "tasks.waiting", "tasks.week", "tasks.recurring", "projects.waiting"].includes(item.widgetId)}
               <div class="qwb-task-list">
-                {#each taskRowsForWidget(item) as task (task.id)}<div class="qwb-task-row"><input type="checkbox" checked={task.completed} disabled={!controller.settings.writesEnabled || task.scope === "meeting-draft"} on:change={(event) => run(() => controller.updateTask(task, { completed: (event.currentTarget as HTMLInputElement).checked }), "任务状态已更新")} /><button class="qwb-link" title={task.text} on:click={() => controller.openPath(task.path)}><span class="qwb-task-title-text">{task.text}</span></button><div class="qwb-task-meta"><span class="qwb-task-source" title={task.sourceName}><em>{task.sourceName}</em></span>{#if effectiveTaskDate(task)}<time>{effectiveTaskDate(task)}</time>{/if}{#if task.priority && task.priority !== "normal"}<span class:high={task.priority === "highest" || task.priority === "high"} class="qwb-task-priority">{priorityLabel(task.priority)}</span>{/if}</div>{#if task.scope === "meeting-draft"}<button class="qwb-row-action" on:click={() => openMigration(task)}>迁移</button>{/if}</div>{:else}<p class="qwb-empty">当前没有符合条件的任务。</p>{/each}
+                {#each taskRowsForWidget(item) as task (task.id)}<div class="qwb-task-row"><input type="checkbox" checked={task.completed} disabled={!controller.settings.writesEnabled || task.scope === "meeting-draft"} on:change={(event) => run(() => controller.updateTask(task, { completed: (event.currentTarget as HTMLInputElement).checked }), "任务状态已更新")} /><button class="qwb-link" title={task.text} on:click={() => controller.openPath(task.path)}><span class="qwb-task-title-text">{taskTitle(task)}</span></button><div class="qwb-task-meta"><span class="qwb-task-source" title={task.sourceName}><em>{task.sourceName}</em></span>{#if effectiveTaskDate(task)}<time>{effectiveTaskDate(task)}</time>{/if}{#if task.priority && task.priority !== "normal"}<span class:high={task.priority === "highest" || task.priority === "high"} class="qwb-task-priority">{priorityLabel(task.priority)}</span>{/if}</div>{#if task.scope === "meeting-draft"}<button class="qwb-row-action" on:click={() => openMigration(task)}>迁移</button>{/if}</div>{:else}<p class="qwb-empty">当前没有符合条件的任务。</p>{/each}
               </div>
             {:else if item.widgetId.startsWith("tasks.")}
-              <div class="qwb-task-list">{#each scopedTasks(item) as task (task.id)}<div class="qwb-task-row"><input type="checkbox" checked={task.completed} disabled={!controller.settings.writesEnabled || task.scope === "meeting-draft"} on:change={(event) => run(() => controller.updateTask(task, { completed: (event.currentTarget as HTMLInputElement).checked }), "任务状态已更新")} /><button class="qwb-link" title={task.text} on:click={() => controller.openPath(task.path)}><span class="qwb-task-title-text">{task.text}</span></button><div class="qwb-task-meta"><span class="qwb-task-source" title={task.sourceName}><em>{task.sourceName}</em></span>{#if effectiveTaskDate(task)}<time>{effectiveTaskDate(task)}</time>{/if}{#if task.priority && task.priority !== "normal"}<span class:high={task.priority === "highest" || task.priority === "high"} class="qwb-task-priority">{priorityLabel(task.priority)}</span>{/if}</div><button class="qwb-row-action" on:click={() => openTaskEdit(task)}>编辑</button></div>{:else}<p class="qwb-empty">暂无任务。</p>{/each}</div>
+              <div class="qwb-task-list">{#each scopedTasks(item) as task (task.id)}<div class="qwb-task-row"><input type="checkbox" checked={task.completed} disabled={!controller.settings.writesEnabled || task.scope === "meeting-draft"} on:change={(event) => run(() => controller.updateTask(task, { completed: (event.currentTarget as HTMLInputElement).checked }), "任务状态已更新")} /><button class="qwb-link" title={task.text} on:click={() => controller.openPath(task.path)}><span class="qwb-task-title-text">{taskTitle(task)}</span></button><div class="qwb-task-meta"><span class="qwb-task-source" title={task.sourceName}><em>{task.sourceName}</em></span>{#if effectiveTaskDate(task)}<time>{effectiveTaskDate(task)}</time>{/if}{#if task.priority && task.priority !== "normal"}<span class:high={task.priority === "highest" || task.priority === "high"} class="qwb-task-priority">{priorityLabel(task.priority)}</span>{/if}</div><button class="qwb-row-action" on:click={() => openTaskEdit(task)}>编辑</button></div>{:else}<p class="qwb-empty">暂无任务。</p>{/each}</div>
               <button class="qwb-text-action" on:click={() => openTask(scopedProjectPath(item))}>＋ 添加项目任务</button>
             {:else if item.widgetId === "projects.search" || item.widgetId === "control.selector"}
               {#if dataSource(item) === "clients"}
@@ -2210,7 +2290,46 @@
             {:else if item.widgetId === "projects.health" || (item.widgetId === "view.metrics" && metricKind(item) === "health")}
               <div class="qwb-health-list">{#each scopedProjects(item) as project}<button on:click={() => controller.openPath(project.path)}><header><i class={projectHealth(project).level}></i><span><strong>{project.name}</strong><small>{projectClientLabel(project)}</small></span><em class={projectHealth(project).level}>{healthLabel(projectHealth(project).level)}</em></header><p>{projectHealth(project).reasons.join(" · ") || "没有发现风险信号"}</p><dl><div><dt>逾期</dt><dd>{projectHealth(project).overdue}</dd></div><div><dt>7 天内</dt><dd>{projectHealth(project).dueSoon}</dd></div><div><dt>待处理</dt><dd>{projectHealth(project).open}</dd></div><div><dt>未安排</dt><dd>{projectHealth(project).unscheduled}</dd></div></dl></button>{:else}<p class="qwb-empty">请选择或配置项目。</p>{/each}</div>
             {:else if item.widgetId === "projects.progress" || (item.widgetId === "view.metrics" && metricKind(item) === "progress")}
-              <div class="qwb-progress-list">{#each scopedProjects(item) as project}<button on:click={() => controller.openPath(project.path)}><header><span><strong>{project.name}</strong><small>{projectClientLabel(project)}</small></span><em>{projectHealth(project).progress}%</em></header><div class="qwb-progress-track"><i style={`width:${projectHealth(project).progress}%`}></i></div><dl><div><dt>已完成</dt><dd>{projectHealth(project).completed}</dd></div><div><dt>未完成</dt><dd>{projectHealth(project).open}</dd></div><div><dt>已逾期</dt><dd>{projectHealth(project).overdue}</dd></div><div><dt>未来 7 天</dt><dd>{projectHealth(project).dueSoon}</dd></div></dl></button>{:else}<p class="qwb-empty">暂无进度数据。</p>{/each}</div>
+              {@const overview = progressOverview(item)}
+              {#if overview.totalProjects > 0}
+                <div class="qwb-progress-panel">
+                  <div class="qwb-health-strip" role="img" aria-label={`项目健康分布：健康 ${overview.counts.healthy}，需关注 ${overview.counts.attention}，有风险 ${overview.counts.risk}`}>
+                    {#if overview.counts.healthy > 0}<span class="is-healthy" style={`flex:${overview.counts.healthy}`}></span>{/if}
+                    {#if overview.counts.attention > 0}<span class="is-attention" style={`flex:${overview.counts.attention}`}></span>{/if}
+                    {#if overview.counts.risk > 0}<span class="is-risk" style={`flex:${overview.counts.risk}`}></span>{/if}
+                    {#if overview.counts.unknown > 0}<span class="is-unknown" style={`flex:${overview.counts.unknown}`}></span>{/if}
+                  </div>
+                  <div class="qwb-health-legend">
+                    <span><i class="is-healthy"></i>健康 <b>{overview.counts.healthy}</b></span>
+                    <span><i class="is-attention"></i>需关注 <b>{overview.counts.attention}</b></span>
+                    <span><i class="is-risk"></i>有风险 <b>{overview.counts.risk}</b></span>
+                    <button type="button" class="qwb-health-review-link" on:click={() => controller.openProjectReview()}>进入审阅 →</button>
+                  </div>
+                  <div class="qwb-progress-rows">
+                    {#each overview.rows as entry (entry.project.path)}
+                      <button type="button" class="qwb-progress-row" on:click={() => controller.openPath(entry.project.path)}>
+                        <div class="qwb-progress-row-head">
+                          <span class="qwb-progress-row-title">
+                            <i class={`qwb-health-dot is-${entry.health.level}`}></i>
+                            <strong>{entry.project.name}</strong>
+                            {#if projectClientLabel(entry.project)}<small>{projectClientLabel(entry.project)}</small>{/if}
+                          </span>
+                          <em>{entry.health.progress}%</em>
+                        </div>
+                        <div class="qwb-progress-bar"><i class={`is-${entry.health.level}`} style={`width:${entry.health.progress}%`}></i></div>
+                        <div class="qwb-progress-row-meta">
+                          <span>已完成 {entry.health.completed}</span>
+                          <span>待办 {entry.health.open}</span>
+                          {#if entry.health.overdue > 0}<span class="is-overdue">逾期 {entry.health.overdue}</span>{/if}
+                          {#if entry.health.dueSoon > 0}<span>7天内 {entry.health.dueSoon}</span>{/if}
+                        </div>
+                      </button>
+                    {/each}
+                  </div>
+                </div>
+              {:else}
+                <p class="qwb-empty">暂无进度数据。</p>
+              {/if}
             {:else if item.widgetId === "projects.meetings" || (item.widgetId === "view.list" && dataSource(item) === "meetings")}
               {#if queryMode(item) === "client-meetings"}
                 {#each selectedClient(item) ? [selectedClient(item)!] : [] as client}<p class="qwb-widget-hint">{client.name}的相关会议</p><div class="qwb-entity-list compact">{#each meetingsForClient(client.path) as meeting}<button on:click={() => controller.openPath(meeting.path)}><span class="qwb-entity-icon meeting">M</span><span><strong>{meeting.name}</strong><small>{meeting.due || meeting.status || "会议记录"}</small></span><i>›</i></button>{:else}<p class="qwb-empty">暂无关联会议。</p>{/each}</div><button class="qwb-text-action" on:click={() => openCreate("meeting", client.path, "client")}>＋ 创建会议</button>{:else}<p class="qwb-empty">请先选择客户。</p>{/each}

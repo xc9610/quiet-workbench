@@ -771,3 +771,323 @@
   color: var(--text-accent);
   font-weight: 600;
 }
+
+/* Visual Widget 1: 7-Day Task Workload Vertical Bar Chart */
+.qwb-workload-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+}
+
+.qwb-workload-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.qwb-workload-summary strong {
+  color: var(--text-normal);
+  font-size: 13px;
+}
+
+.qwb-shell button.qwb-workload-overdue {
+  height: auto !important;
+  min-height: 0;
+  padding: 2px 8px !important;
+  border: 1px solid color-mix(in srgb, var(--color-red) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-red) 12%, transparent) !important;
+  color: var(--text-error);
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: none !important;
+}
+
+.qwb-workload-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+  flex: 1;
+  min-height: 148px;
+}
+
+.qwb-shell button.qwb-workload-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  height: 100% !important;
+  min-height: 140px;
+  padding: 6px 2px !important;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+.qwb-shell button.qwb-workload-col:hover {
+  border-color: var(--qwb-line-soft);
+  background: var(--background-modifier-hover) !important;
+}
+
+.qwb-shell button.qwb-workload-col.is-today {
+  background: color-mix(in srgb, var(--interactive-accent) 7%, transparent) !important;
+}
+
+.qwb-workload-count {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-normal);
+  line-height: 1;
+}
+
+.qwb-workload-col.is-empty .qwb-workload-count {
+  color: var(--text-faint);
+  font-weight: 500;
+}
+
+.qwb-workload-track {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  max-width: 24px;
+  flex: 1;
+  min-height: 76px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--background-modifier-hover) 70%, transparent);
+  overflow: hidden;
+}
+
+.qwb-workload-track i {
+  display: block;
+  width: 100%;
+  border-radius: 6px 6px 3px 3px;
+  background: color-mix(in srgb, var(--interactive-accent) 68%, transparent);
+  transition: height 180ms ease;
+}
+
+.qwb-workload-col.is-today .qwb-workload-track i {
+  background: var(--interactive-accent);
+}
+
+.qwb-workload-col.is-heavy .qwb-workload-track i {
+  background: var(--color-orange);
+}
+
+.qwb-workload-col.is-empty .qwb-workload-track i {
+  background: color-mix(in srgb, var(--text-faint) 24%, transparent);
+}
+
+.qwb-workload-day {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1.1;
+}
+
+.qwb-workload-col.is-today .qwb-workload-day {
+  color: var(--text-accent);
+}
+
+.qwb-workload-col time {
+  font-size: 10px;
+  color: var(--text-faint);
+  line-height: 1;
+}
+
+/* Visual Widget 2: Project Progress + 6px Stacked Health Bar */
+.qwb-progress-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qwb-health-strip {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--background-modifier-hover);
+}
+
+.qwb-health-strip span {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+}
+
+.qwb-health-strip .is-healthy,
+.qwb-health-legend i.is-healthy,
+.qwb-health-dot.is-healthy,
+.qwb-progress-bar i.is-healthy { background: var(--color-green); }
+
+.qwb-health-strip .is-attention,
+.qwb-health-legend i.is-attention,
+.qwb-health-dot.is-attention,
+.qwb-progress-bar i.is-attention { background: var(--color-orange); }
+
+.qwb-health-strip .is-risk,
+.qwb-health-legend i.is-risk,
+.qwb-health-dot.is-risk,
+.qwb-progress-bar i.is-risk { background: var(--color-red); }
+
+.qwb-health-strip .is-unknown,
+.qwb-health-dot.is-unknown,
+.qwb-progress-bar i.is-unknown { background: var(--text-faint); }
+
+.qwb-health-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.qwb-health-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.qwb-health-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.qwb-health-legend b {
+  color: var(--text-normal);
+  font-weight: 650;
+}
+
+.qwb-shell button.qwb-health-review-link {
+  margin-left: auto;
+  height: auto !important;
+  min-height: 0;
+  padding: 2px 6px !important;
+  border: 0;
+  border-radius: 6px;
+  background: transparent !important;
+  color: var(--text-accent);
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+.qwb-shell button.qwb-health-review-link:hover {
+  background: color-mix(in srgb, var(--interactive-accent) 10%, transparent) !important;
+}
+
+.qwb-progress-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qwb-shell button.qwb-progress-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  height: auto !important;
+  min-height: 0;
+  padding: 8px 10px !important;
+  border: 1px solid var(--qwb-line-soft);
+  border-radius: 10px;
+  background: var(--qwb-surface-1) !important;
+  box-shadow: none !important;
+  text-align: left;
+  cursor: pointer;
+}
+
+.qwb-shell button.qwb-progress-row:hover {
+  border-color: color-mix(in srgb, var(--interactive-accent) 40%, var(--qwb-line-soft));
+  background: var(--background-modifier-hover) !important;
+}
+
+.qwb-progress-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qwb-progress-row-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.qwb-health-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.qwb-progress-row-title strong {
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qwb-progress-row-title small {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.qwb-progress-row-head em {
+  flex: none;
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+.qwb-progress-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  overflow: hidden;
+}
+
+.qwb-progress-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 180ms ease;
+}
+
+.qwb-progress-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.qwb-progress-row-meta .is-overdue {
+  color: var(--text-error);
+  font-weight: 600;
+}

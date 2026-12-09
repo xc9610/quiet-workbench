@@ -1,6 +1,7 @@
 import type { TaskRecord } from "../core/types";
 import type { CalendarEventSummary } from "../calendar/model/event";
 import { normalizeExternalUid } from "../calendar/model/content-fingerprint";
+import { taskTitle } from "./task-presentation";
 
 export type CalendarEntryKind = "task" | "meeting" | "event";
 export type CalendarDateRole = "due" | "scheduled" | "meeting" | "event";
@@ -54,7 +55,7 @@ export function buildTaskDeadlineEntries(tasks: TaskRecord[], today: string): Ca
     return [{
       id: `due:${task.id}`,
       date: due,
-      title: task.text,
+      title: taskTitle(task),
       subtitle: `${scopeLabel(task.scope)} · ${task.sourceName}${scheduled ? ` · 计划 ${scheduled}` : ""}`,
       path: task.path,
       kind: "task" as const,
@@ -104,7 +105,7 @@ export function buildScheduleEntries(
     return [{
       id: `scheduled:${task.id}`,
       date: scheduled,
-      title: task.text,
+      title: taskTitle(task),
       subtitle: `${scopeLabel(task.scope)} · ${task.sourceName}${deadlineNote}`,
       path: task.path,
       kind: "task" as const,

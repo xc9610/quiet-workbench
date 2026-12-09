@@ -7,6 +7,7 @@
   import { layoutItemKey } from "../core/layout";
   import { EMPTY_SNAPSHOT } from "../ui/controller";
   import { effectiveTaskDate } from "../domain/widget-data";
+  import { taskTitle } from "../domain/task-presentation";
   import { resolveSidebarProfile, sidebarTaskSource, SIDEBAR_PROFILE_NAMES } from "../core/sidebar-context";
 
   import { subscribeVisible } from "../ui/view-subscription";
@@ -119,7 +120,7 @@
     {:else if item.widgetId === "tasks.upcoming"}
       <section class:collapsed={item.collapsed}>
         <div class="qwb-section-title"><h3><i use:obsidianIcon={"list-checks"}></i>近期待办</h3><strong>{upcoming.length}</strong></div>
-        {#if !item.collapsed}{#each upcoming as task}<button class:overdue={isOverdue(task)} class="qwb-context-row" on:click={() => controller.openPath(task.path)}><i class={task.scope} use:obsidianIcon={scopeIcon(task.scope)}></i><span><small>{scopeLabel(task.scope)} · {task.sourceName}</small>{task.text}</span>{#if effectiveTaskDate(task)}<time>{effectiveTaskDate(task)}</time>{/if}</button>{:else}<p class="qwb-empty">未来 7 天没有已标记日期的待办。</p>{/each}{/if}
+        {#if !item.collapsed}{#each upcoming as task}<button class:overdue={isOverdue(task)} class="qwb-context-row" on:click={() => controller.openPath(task.path)}><i class={task.scope} use:obsidianIcon={scopeIcon(task.scope)}></i><span><small>{scopeLabel(task.scope)} · {task.sourceName}</small>{taskTitle(task)}</span>{#if effectiveTaskDate(task)}<time>{effectiveTaskDate(task)}</time>{/if}</button>{:else}<p class="qwb-empty">未来 7 天没有已标记日期的待办。</p>{/each}{/if}
       </section>
     {:else if item.widgetId === "capture.memo"}
       <section class:collapsed={item.collapsed}>
@@ -134,7 +135,7 @@
     {:else if item.widgetId === "tasks.context"}
       <section class:collapsed={item.collapsed}>
         <div class="qwb-section-title"><h3><i use:obsidianIcon={"check-square"}></i>相关任务</h3><strong>{contextOpenTasks.length}</strong></div>
-        {#if !item.collapsed}{#each contextOpenTasks.slice(0, 8) as task}<button class="qwb-context-row" on:click={() => controller.openPath(task.path)}><i class={task.scope} use:obsidianIcon={scopeIcon(task.scope)}></i><span>{task.text}</span>{#if task.due}<time>{task.due}</time>{/if}</button>{:else}<p class="qwb-empty">当前笔记没有未完成的关联任务。</p>{/each}{/if}
+        {#if !item.collapsed}{#each contextOpenTasks.slice(0, 8) as task}<button class="qwb-context-row" on:click={() => controller.openPath(task.path)}><i class={task.scope} use:obsidianIcon={scopeIcon(task.scope)}></i><span>{taskTitle(task)}</span>{#if task.due}<time>{task.due}</time>{/if}</button>{:else}<p class="qwb-empty">当前笔记没有未完成的关联任务。</p>{/each}{/if}
       </section>
     {:else if item.widgetId === "projects.context"}
       <section class:collapsed={item.collapsed}>

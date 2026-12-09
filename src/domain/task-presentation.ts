@@ -23,12 +23,21 @@ export const TASK_LIST_VIEWS: { id: TaskListView; title: string; hint: string }[
   { id: "all", title: "全部", hint: "所有尚未结束的行动" }
 ];
 
+/** Returns true for capture-source memo backlinks such as [[Asterism 速记]] or [[Hermes 速记]]. */
+export function isMemoBacklink(target: string, label?: string): boolean {
+  const base = target.split("#")[0]?.split("/").pop()?.replace(/\.md$/iu, "").trim() ?? "";
+  const alias = label?.trim() ?? "";
+  return /速记$/u.test(base) || (Boolean(alias) && /速记$/u.test(alias));
+}
+
 export function taskTitle(task: Pick<TaskRecord, "text" | "sourceName">): string {
   const title = task.text
     .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/gu, (_match, target: string, label?: string) => {
+      if (isMemoBacklink(target, label)) return "";
       const name = label || target.split("/").pop()?.replace(/\.md$/iu, "") || target;
       return name === task.sourceName ? "" : name;
     })
+    .replace(/[（(]\s*(?:来自\s*)?[）)]/gu, "")
     .replace(/(?:^|\s)#[^\s#]+/gu, " ")
     .replace(/\s*(?:🆔|❌)\s*[A-Za-z0-9-]+/gu, "")
     .replace(/\s{2,}/gu, " ").trim();

@@ -98,7 +98,7 @@ export const WIDGET_PRESETS: ReadonlyArray<Readonly<WidgetPresetDefinition>> = O
   { id: "projects.task-board", title: "项目任务看板", description: "共享项目的任务时间看板", typeId: "view.board", config: config("tasks", { source: { kind: "tasks", scopeMode: "shared" }, query: { groupBy: "time" } }) },
   { id: "projects.activity", title: "项目最近动态", description: "最近修改的项目和会议", typeId: "view.timeline", config: config("mixed", { query: { mode: "project-activity" } }) },
   { id: "projects.health", title: "项目健康度", description: "逾期、停滞和下一步信号", typeId: "view.metrics", config: config("projects", { source: { kind: "projects", scopeMode: "shared" }, query: { metric: "health" } }) },
-  { id: "projects.progress", title: "项目进度", description: "任务完成率和逾期数量", typeId: "view.metrics", config: config("projects", { source: { kind: "projects", scopeMode: "shared" }, query: { metric: "progress" } }) },
+  { id: "projects.progress", title: "项目进度", description: "项目健康分布、任务完成率与逾期情况", typeId: "view.metrics", config: config("projects", { source: { kind: "projects", scopeMode: "all" }, query: { metric: "progress", limit: 8 } }) },
   { id: "projects.summary", title: "项目摘要", description: "一个项目的核心信息", typeId: "view.detail", config: config("projects", { source: { kind: "projects", scopeMode: "shared" } }) },
   { id: "projects.relations", title: "项目关系", description: "客户、会议和知识关联", typeId: "view.relations", config: config("projects", { source: { kind: "projects", scopeMode: "shared" } }) },
   { id: "projects.selector", title: "项目选择器", description: "选择共享项目，联动摘要、健康度、任务与会议", typeId: "control.selector", config: config("projects") },

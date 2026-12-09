@@ -1,5 +1,6 @@
 import type { TaskRecord } from "../core/types";
 import { isClosedProjectStatus, projectStatusLabel } from "./project-status";
+import { isMemoBacklink } from "./task-presentation";
 import { isPreSalesProject } from "./project-type";
 import type { EntitySummary } from "../ui/controller";
 import { calculateProjectHealth, dateAfter, effectiveTaskDate, isWaitingTask, type ProjectHealthResult } from "./widget-data";
@@ -259,8 +260,12 @@ function entitySummaryReferencesProject(candidate: EntitySummary, project: Entit
 export function reviewTaskTitle(text: string, projectName: string): string {
   const title = text.replace(/\[\[([^\]]+)\]\]/gu, (_match, link: string) => {
     const [target, alias] = link.split("|");
+    if (isMemoBacklink(target, alias)) return "";
     const name = target.split("/").pop()?.replace(/\.md$/iu, "");
     return name === projectName ? "" : alias || name || target;
-  }).replace(/(?:^|\s)#[\p{L}\p{N}_/-]+/gu, " ").replace(/\s+/gu, " ").trim();
+  }).replace(/[（(]\s*(?:来自\s*)?[）)]/gu, "")
+    .replace(/(?:^|\s)#[\p{L}\p{N}_/-]+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
   return title || text;
 }

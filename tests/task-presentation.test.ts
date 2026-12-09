@@ -51,6 +51,10 @@ describe("task presentation", () => {
     expect(searchTask(row, "不存在")).toBe(false);
     expect(searchTask(row, "#todo")).toBe(true);
     expect(taskTitle(row)).toBe("写方案");
+    expect(taskTitle(task({ text: "推进加热器选型 [[Asterism 速记]]" }))).toBe("推进加热器选型");
+    expect(taskTitle(task({ text: "梳理投产清单 [[Hermes 速记]]" }))).toBe("梳理投产清单");
+    expect(taskTitle(task({ text: "天网 9 月贴 OSR [[Workbench速记]]" }))).toBe("天网 9 月贴 OSR");
+    expect(taskTitle(task({ text: "核对交付清单 [[00_工作台/Asterism 速记|速记]]" }))).toBe("核对交付清单");
   });
 
   it("separates cancellation from completed work in every list", () => {
