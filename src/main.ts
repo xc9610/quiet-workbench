@@ -1,5 +1,4 @@
 import { RefreshCoordinator, type RefreshBatch } from "./core/refresh-coordinator";
-import { isProjectAnimalId } from "./ui/project-animals";
 import {
   addIcon,
   Notice,
@@ -120,7 +119,7 @@ interface PersistedPluginData extends Partial<QuietWorkbenchSettings> {
 const JOURNAL_FILE = "transaction-journal.json";
 const CALENDAR_CACHE_FILE = "calendar-cache.json";
 
-const CURRENT_SETTINGS_SCHEMA_VERSION = 12;
+const CURRENT_SETTINGS_SCHEMA_VERSION = 13;
 const LEGACY_MEMO_PATHS = new Set([
   "40_管理_Management/01_工作_Work/Workbench速记.md",
   "40_管理_Management/01_工作_Work/Quiet Workbench 速记.md"
@@ -157,22 +156,6 @@ class ObsidianDiagnosticReader implements DiagnosticVaultReader {
 }
 
 export class PluginWorkbenchController implements WorkbenchController {
-  async setProjectAnimal(path: string, animalId: string): Promise<void> {
-    if (!path || (animalId && !isProjectAnimalId(animalId))) throw new Error("项目动物选项无效。");
-    const projectAnimals = { ...this.plugin.settings.projectAnimals };
-    if (animalId) projectAnimals[path] = animalId;
-    else delete projectAnimals[path];
-    const previous = this.plugin.settings.projectAnimals;
-    this.plugin.settings.projectAnimals = projectAnimals;
-    try {
-      await this.plugin.saveSettings();
-    } catch (error) {
-      this.plugin.settings.projectAnimals = previous;
-      throw error;
-    }
-    this.emit();
-  }
-
   private readonly listeners = new Set<(snapshot: WorkbenchSnapshot) => void>();
   private readonly vaultPort: ObsidianVaultAdapter;
   private readonly journal: TransactionJournal;
@@ -738,7 +721,7 @@ export class PluginWorkbenchController implements WorkbenchController {
     return receipt;
   }
 
-  async openProjectReviewInYolo(projectPath: string): Promise<void> {
+  async copyProjectReviewEvidence(projectPath: string): Promise<void> {
     const project = this.current.projects.find((entry) => entry.path === projectPath);
     if (!project) throw new Error("项目不在当前索引中，请先刷新后重试。");
     const today = formatDate(new Date(), "YYYY-MM-DD");
@@ -755,27 +738,7 @@ export class PluginWorkbenchController implements WorkbenchController {
       if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
       await navigator.clipboard.writeText(prompt);
     } catch {
-      throw new Error("无法复制审阅说明，请检查 Obsidian 的剪贴板权限后重试。");
-    }
-    await this.openYolo(project.path);
-  }
-
-  async openYolo(path?: string): Promise<void> {
-    if (path) {
-      const file = this.plugin.app.vault.getAbstractFileByPath(normalizePath(path));
-      if (!(file instanceof TFile)) throw new Error(`文件不存在：${path}`);
-      const leaf = this.plugin.app.workspace.getLeaf("tab");
-      await leaf.openFile(file);
-      await this.plugin.app.workspace.revealLeaf(leaf);
-    }
-    const commands = (this.plugin.app as typeof this.plugin.app & {
-      commands?: { executeCommandById(id: string): boolean };
-    }).commands;
-    const commandId = path ? "yolo:new-chat-current-view" : "yolo:open-new-chat";
-    const opened = commands?.executeCommandById(commandId)
-      || (path ? commands?.executeCommandById("yolo:open-new-chat") : false);
-    if (!opened) {
-      throw new Error("YOLO 未安装、未启用，或没有提供“打开新对话”命令。");
+      throw new Error("无法复制审阅证据，请检查 Obsidian 的剪贴板权限后重试。");
     }
   }
 
@@ -1299,8 +1262,6 @@ export default class QuietWorkbenchPlugin extends Plugin {
       pinnedNotes: Array.isArray(data?.pinnedNotes) ? data.pinnedNotes.filter((item): item is string => typeof item === "string") : [],
       templates: normalizeTemplatePaths({ ...DEFAULT_SETTINGS.templates, ...data?.templates }),
       clientAliases: { ...DEFAULT_SETTINGS.clientAliases, ...data?.clientAliases },
-      enabledPacks: { ...DEFAULT_SETTINGS.enabledPacks, ...data?.enabledPacks },
-      projectAnimals: { ...DEFAULT_SETTINGS.projectAnimals, ...data?.projectAnimals },
       hero,
       sidebarProfiles: { ...DEFAULT_SIDEBAR_PROFILES, ...data?.sidebarProfiles },
       memoPath,

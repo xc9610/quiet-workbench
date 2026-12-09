@@ -16,6 +16,7 @@ export interface StickyWindowState {
   collapsed: boolean;
   pinned: boolean;
   autoDim: boolean;
+  focusMode: boolean;
   themeId: StickyThemeId;
 }
 
@@ -27,7 +28,11 @@ export interface DisplayWorkArea {
 }
 
 interface ElectronBrowserWindowLike {
-  setAlwaysOnTop?(flag: boolean, level?: string): void;
+  setAlwaysOnTop?(flag: boolean, level?: string, relativeLevel?: number): void;
+  setVisibleOnAllWorkspaces?(
+    visible: boolean,
+    options?: { visibleOnFullScreen?: boolean; skipTransformProcessType?: boolean }
+  ): void;
   setOpacity?(opacity: number): void;
   setSkipTaskbar?(skip: boolean): void;
   getBounds?(): StickyRect;
@@ -66,6 +71,7 @@ export const DEFAULT_STICKY_STATE: StickyWindowState = {
   collapsed: false,
   pinned: true,
   autoDim: true,
+  focusMode: true,
   themeId: "cream"
 };
 
@@ -90,6 +96,7 @@ export function loadStickyWindowState(storage: Pick<Storage, "getItem"> | undefi
       collapsed,
       pinned: parsed.pinned !== false,
       autoDim: parsed.autoDim !== false,
+      focusMode: parsed.focusMode !== false,
       themeId: validTheme
     };
   } catch {
@@ -169,19 +176,40 @@ function safeLocalStorage(): Storage | undefined {
   }
 }
 
-function resolveElectronRemote(targetWin: Window): ElectronRemoteLike | undefined {
+function resolveElectronRemoteFrom(req: ((id: string) => unknown) | undefined): ElectronRemoteLike | undefined {
+  if (typeof req !== "function") return undefined;
   try {
-    const req = (targetWin as unknown as { require?: (id: string) => unknown }).require
-      ?? (window as unknown as { require?: (id: string) => unknown }).require;
-    if (typeof req !== "function") return undefined;
     try {
       const remote = req("@electron/remote") as ElectronRemoteLike | undefined;
-      if (remote?.getCurrentWindow) return remote;
+      if (remote) return remote;
     } catch {
       // Fall through to legacy electron.remote
     }
     const electron = req("electron") as { remote?: ElectronRemoteLike } | undefined;
     return electron?.remote;
+  } catch {
+    return undefined;
+  }
+}
+
+function resolvePopoutBrowserWindow(targetWin: Window): ElectronBrowserWindowLike | undefined {
+  try {
+    // Obsidian desktop attaches the actual Electron BrowserWindow instance onto popout windows.
+    const direct = (targetWin as unknown as { electronWindow?: ElectronBrowserWindowLike }).electronWindow;
+    if (direct && typeof direct.setAlwaysOnTop === "function") return direct;
+    // Only use targetWin's own require; falling back to main window.require would pin the main Obsidian window.
+    const ownReq = (targetWin as unknown as { require?: (id: string) => unknown }).require;
+    return resolveElectronRemoteFrom(ownReq)?.getCurrentWindow?.();
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveElectronScreenRemote(targetWin: Window): ElectronRemoteLike | undefined {
+  try {
+    const req = (targetWin as unknown as { require?: (id: string) => unknown }).require
+      ?? (typeof window !== "undefined" ? (window as unknown as { require?: (id: string) => unknown }).require : undefined);
+    return resolveElectronRemoteFrom(req);
   } catch {
     return undefined;
   }
@@ -201,11 +229,12 @@ function isWin32Runtime(targetWin: Window): boolean {
  * Automatically becomes a safe no-op on mobile or inside non-popout tabs.
  */
 export class StickyWindowController {
-  private readonly browserWin?: ElectronBrowserWindowLike;
+  private browserWin?: ElectronBrowserWindowLike;
   private readonly remote?: ElectronRemoteLike;
   private state: StickyWindowState;
   private readonly isPopout: boolean;
   private resizeTimer?: number;
+  private attached = false;
   private disposed = false;
 
   private readonly handleFocus = (): void => {
@@ -226,8 +255,8 @@ export class StickyWindowController {
     this.isPopout = isPopoutWindow;
     this.state = loadStickyWindowState();
     if (isPopoutWindow) {
-      this.remote = resolveElectronRemote(win);
-      this.browserWin = this.remote?.getCurrentWindow?.();
+      this.remote = resolveElectronScreenRemote(win);
+      this.browserWin = resolvePopoutBrowserWindow(win);
     }
   }
 
@@ -236,11 +265,25 @@ export class StickyWindowController {
   }
 
   isDesktopPopout(): boolean {
+    if (this.isPopout && !this.browserWin) {
+      this.browserWin = resolvePopoutBrowserWindow(this.win);
+    }
     return Boolean(this.isPopout && this.browserWin);
   }
 
   attach(): void {
-    if (!this.browserWin || this.browserWin.isDestroyed?.()) return;
+    if (!this.isPopout || this.disposed) return;
+    if (!this.browserWin) {
+      this.browserWin = resolvePopoutBrowserWindow(this.win);
+    }
+    if (!this.browserWin) {
+      this.win.requestAnimationFrame?.(() => {
+        if (!this.disposed && !this.attached) this.attach();
+      });
+      return;
+    }
+    if (this.attached || this.browserWin.isDestroyed?.()) return;
+    this.attached = true;
 
     // 1. Always-on-top floating level (macOS + Windows)
     this.applyPinned();
@@ -291,6 +334,12 @@ export class StickyWindowController {
     return this.getState();
   }
 
+  setFocusMode(focusMode: boolean): StickyWindowState {
+    this.state = { ...this.state, focusMode };
+    saveStickyWindowState(this.state);
+    return this.getState();
+  }
+
   toggleCollapsed(): StickyWindowState {
     const nextCollapsed = !this.state.collapsed;
     if (nextCollapsed) {
@@ -334,6 +383,7 @@ export class StickyWindowController {
       if (this.browserWin && !this.browserWin.isDestroyed?.()) {
         this.browserWin.setOpacity?.(1);
         this.browserWin.setAlwaysOnTop?.(false);
+        this.browserWin.setVisibleOnAllWorkspaces?.(false);
       }
     } catch {
       // Ignore cleanup errors on already-closed window
@@ -343,7 +393,13 @@ export class StickyWindowController {
   private applyPinned(): void {
     try {
       if (!this.browserWin || this.browserWin.isDestroyed?.()) return;
-      this.browserWin.setAlwaysOnTop?.(this.state.pinned, "floating");
+      if (this.state.pinned) {
+        this.browserWin.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
+        this.browserWin.setAlwaysOnTop?.(true, "floating", 1);
+      } else {
+        this.browserWin.setAlwaysOnTop?.(false);
+        this.browserWin.setVisibleOnAllWorkspaces?.(false);
+      }
     } catch {
       // Ignore
     }

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_STICKY_STATE,
   STICKY_COLLAPSED_HEIGHT,
+  StickyWindowController,
   clampStickyBounds,
   loadStickyWindowState,
   saveStickyWindowState,
@@ -67,6 +68,7 @@ describe("StickyWindowController bounds & localStorage persistence", () => {
       collapsed: true,
       pinned: true,
       autoDim: false,
+      focusMode: false,
       themeId: "sage"
     };
     saveStickyWindowState(state, storage);
@@ -75,5 +77,43 @@ describe("StickyWindowController bounds & localStorage persistence", () => {
 
     const bounds = clampStickyBounds(loaded, [primaryDisplay]);
     expect(bounds?.height).toBe(STICKY_COLLAPSED_HEIGHT);
+  });
+
+  it("resolves Obsidian popout electronWindow and applies always-on-top across workspaces", () => {
+    const setAlwaysOnTop = vi.fn();
+    const setVisibleOnAllWorkspaces = vi.fn();
+    const setOpacity = vi.fn();
+    const setMinimumSize = vi.fn();
+    const setBounds = vi.fn();
+    const fakeWin = {
+      electronWindow: {
+        setAlwaysOnTop,
+        setVisibleOnAllWorkspaces,
+        setOpacity,
+        setMinimumSize,
+        setBounds,
+        getBounds: () => ({ x: 100, y: 100, width: 340, height: 420 }),
+        isDestroyed: () => false
+      },
+      document: { hasFocus: () => true },
+      screen: { availWidth: 1440, availHeight: 900 },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      setTimeout: vi.fn(),
+      clearTimeout: vi.fn()
+    } as unknown as Window;
+
+    const controller = new StickyWindowController(fakeWin, true);
+    expect(controller.isDesktopPopout()).toBe(true);
+    controller.attach();
+
+    expect(setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, { visibleOnFullScreen: true });
+    expect(setAlwaysOnTop).toHaveBeenCalledWith(true, "floating", 1);
+
+    controller.setPinned(false);
+    expect(setAlwaysOnTop).toHaveBeenLastCalledWith(false);
+    expect(setVisibleOnAllWorkspaces).toHaveBeenLastCalledWith(false);
+
+    controller.dispose();
   });
 });

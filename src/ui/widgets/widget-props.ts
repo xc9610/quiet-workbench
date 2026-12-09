@@ -2,7 +2,6 @@ import type { LayoutItem, TaskRecord, TaskUpdatePatch } from "../../core/types";
 import type { MonthCalendarCell } from "../../domain/calendar";
 import type { CalendarEntry } from "../../domain/calendar-entries";
 import { projectStatusLabel } from "../../domain/project-status";
-import { PROJECT_ANIMALS, projectAnimalEmoji } from "../project-animals";
 import type { WorkbenchController, WorkbenchSnapshot } from "../controller";
 import type {
   AgendaGroup,
@@ -48,8 +47,6 @@ export interface WidgetEntityHelpers {
   projectHealth: (project: ProjectEntity) => { completed: number; open: number };
   projectClientLabel: (project: ProjectEntity) => string;
   projectUpdatedLabel: (project: ProjectEntity) => string;
-  projectAnimalValue: (path: string) => string;
-  setProjectAnimal: (path: string, value: string) => void;
 }
 
 export interface WidgetRenderContext {
@@ -74,7 +71,6 @@ export interface WidgetRenderContext {
   onUpdateTask: (task: TaskRecord, patch: TaskUpdatePatch) => void;
   onCompleteTask: (task: TaskRecord, completed: boolean) => void;
   onOpenPath: (path: string) => void;
-  onOpenYolo: (path: string) => void;
   onMigrateTask: (task: TaskRecord) => void;
   onScheduleTask: (task: TaskRecord) => void;
   onEditTask: (task: TaskRecord) => void;
@@ -87,7 +83,6 @@ export interface WidgetRenderContext {
   onMemoKeydown: (event: KeyboardEvent) => void;
   onMemoSubmit: () => void;
   onMemoOpenFile: () => void;
-  onMemoYolo: () => void;
   registerMemoTextarea: (node: HTMLTextAreaElement) => void;
   isScheduleOverview: (item: LayoutItem) => boolean;
   calendarMonthLabel: (item: LayoutItem) => string;
@@ -154,7 +149,6 @@ export function memoProps(ctx: WidgetRenderContext) {
     onKeydown: ctx.onMemoKeydown,
     onSubmit: ctx.onMemoSubmit,
     onOpenFile: ctx.onMemoOpenFile,
-    onYolo: ctx.onMemoYolo,
     registerTextarea: ctx.registerMemoTextarea
   };
 }
@@ -192,7 +186,7 @@ export function scheduleProps(ctx: WidgetRenderContext) {
 }
 
 function emptySummary(message: string): SummaryRenderModel {
-  return { model: null, emptyMessage: message, onShare: () => {}, onAnimalChange: () => {} };
+  return { model: null, emptyMessage: message, onShare: () => {} };
 }
 
 /** Assembles the presentation model; the module only renders it. */
@@ -203,9 +197,7 @@ export function summaryProps(ctx: WidgetRenderContext) {
     model,
     emptyMessage: render.emptyMessage,
     onOpen: () => { if (model) ctx.onOpenPath(model.path); },
-    onYolo: () => { if (model) ctx.onOpenYolo(model.path); },
-    onShare: render.onShare,
-    onAnimalChange: render.onAnimalChange
+    onShare: render.onShare
   };
 }
 
@@ -239,8 +231,7 @@ export function summaryRender(ctx: WidgetRenderContext): SummaryRenderModel {
         openLabel: "打开客户"
       },
       emptyMessage: "请先用客户选择器选择客户。",
-      onShare: () => ctx.setShared("client", client.path),
-      onAnimalChange: () => {}
+      onShare: () => ctx.setShared("client", client.path)
     };
   }
   if (ctx.source === "meetings") {
@@ -265,8 +256,7 @@ export function summaryRender(ctx: WidgetRenderContext): SummaryRenderModel {
         openLabel: "打开会议"
       },
       emptyMessage: "请先选择会议。",
-      onShare: () => ctx.setShared("meeting", meeting.path),
-      onAnimalChange: () => {}
+      onShare: () => ctx.setShared("meeting", meeting.path)
     };
   }
   if (ctx.source === "suppliers") {
@@ -290,8 +280,7 @@ export function summaryRender(ctx: WidgetRenderContext): SummaryRenderModel {
         openLabel: "打开供应商"
       },
       emptyMessage: "请先选择供应商。",
-      onShare: () => ctx.setShared("supplier", supplier.path),
-      onAnimalChange: () => {}
+      onShare: () => ctx.setShared("supplier", supplier.path)
     };
   }
   const project = helpers.selectedProject(item);
@@ -301,7 +290,7 @@ export function summaryRender(ctx: WidgetRenderContext): SummaryRenderModel {
     model: {
       path: project.path,
       iconKind: "project",
-      iconText: projectAnimalEmoji(helpers.projectAnimalValue(project.path)) || "P",
+      iconText: "P",
       name: project.name,
       subtitle: helpers.projectClientLabel(project),
       badge: projectStatusLabel(project.status),
@@ -317,11 +306,9 @@ export function summaryRender(ctx: WidgetRenderContext): SummaryRenderModel {
       shareLabel: "设为共享项目",
       sharedLabel: "当前共享项目",
       shared: ctx.shared.project === project.path,
-      openLabel: "打开项目",
-      animal: { value: helpers.projectAnimalValue(project.path), options: PROJECT_ANIMALS }
+      openLabel: "打开项目"
     },
     emptyMessage: "请选择或配置一个项目。",
-    onShare: () => ctx.setShared("project", project.path),
-    onAnimalChange: (value: string) => helpers.setProjectAnimal(project.path, value)
+    onShare: () => ctx.setShared("project", project.path)
   };
 }

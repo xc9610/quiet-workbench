@@ -360,3 +360,59 @@
     transition: none !important;
   }
 }
+
+/* Distraction-free Focus Mode */
+.qwb-sticky-shell.is-focus .qwb-sticky-header {
+  border-bottom-color: transparent;
+}
+
+.qwb-sticky-shell.is-focus .qwb-sticky-title-group {
+  opacity: 0.55;
+  transition: opacity 160ms ease;
+}
+
+.qwb-sticky-shell.is-focus:hover .qwb-sticky-title-group {
+  opacity: 1;
+}
+
+.qwb-sticky-shell.is-focus .qwb-sticky-toolbar {
+  opacity: 0;
+}
+
+.qwb-sticky-shell.is-focus:hover .qwb-sticky-toolbar,
+.qwb-sticky-shell.is-focus.is-collapsed .qwb-sticky-toolbar {
+  opacity: 1;
+}
+
+.qwb-sticky-shell.is-focus .qwb-sticky-body {
+  padding: 4px 14px 12px;
+}
+
+.qwb-sticky-shell.is-focus .qwb-sticky-composer {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.qwb-sticky-shell.is-focus .qwb-sticky-textarea {
+  flex: 1;
+  min-height: 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.qwb-sticky-shell button.qwb-sticky-history-pill {
+  font-size: 11px;
+  color: var(--sticky-muted);
+  opacity: 0.65;
+  padding: 2px 4px;
+  border-radius: 5px;
+}
+
+.qwb-sticky-shell button.qwb-sticky-history-pill:hover {
+  opacity: 1;
+  color: var(--sticky-fg);
+  background-color: rgba(0, 0, 0, 0.05);
+}

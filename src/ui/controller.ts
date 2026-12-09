@@ -146,7 +146,6 @@ export interface WorkbenchController {
   openWorkbench(): Promise<void>;
   openTaskBoard(view?: "list" | "board" | "calendar"): Promise<void>;
   openProjectReview(): Promise<void>;
-  setProjectAnimal(path: string, animalId: string): Promise<void>;
   openCalendar(): Promise<void>;
   openCalendarConfig(): void;
   syncCalendars(): Promise<void>;
@@ -180,8 +179,7 @@ export interface WorkbenchController {
   publishKnowledge(preview: KnowledgePublicationPreview): Promise<TransactionReceipt>;
   appendQuickMemo(text: string): Promise<TransactionReceipt>;
   saveProjectReview(input: ProjectReviewInput): Promise<TransactionReceipt>;
-  openProjectReviewInYolo(projectPath: string): Promise<void>;
-  openYolo(path?: string): Promise<void>;
+  copyProjectReviewEvidence(projectPath: string): Promise<void>;
   saveLayout(sceneId: string, items: LayoutItem[]): Promise<void>;
   activateLayout(sceneId: string): Promise<void>;
   copyLayout(sceneId: string, name: string): Promise<string>;

@@ -28,7 +28,6 @@ export interface QuietWorkbenchSettings {
   workspaceLabel: string;
   heroShortcuts: HeroShortcut[];
   pinnedNotes: string[];
-  projectAnimals: Record<string, string>;
   projectFolder: string;
   clientFolder: string;
   meetingFolder: string;
@@ -40,7 +39,6 @@ export interface QuietWorkbenchSettings {
   memoPath: string;
   templates: Record<"project" | "client" | "meeting" | "supplier", string>;
   clientAliases: Record<string, string[]>;
-  enabledPacks: Record<string, boolean>;
   hero: HeroCopySettings;
   activeWorkbenchLayout: string;
   activeSidebarLayout: string;
@@ -64,7 +62,6 @@ export const DEFAULT_SETTINGS: QuietWorkbenchSettings = {
   workspaceLabel: "",
   heroShortcuts: structuredClone(DEFAULT_HERO_SHORTCUTS),
   pinnedNotes: [],
-  projectAnimals: {},
   projectFolder: "10_业务_Business/02_项目_Projects",
   clientFolder: "10_业务_Business/01_客户_Clients",
   meetingFolder: "10_业务_Business/03_会议_Meetings",
@@ -85,14 +82,6 @@ export const DEFAULT_SETTINGS: QuietWorkbenchSettings = {
     business_domains: ["business_type"],
     relationship_status: ["stage"],
     followup_date: ["next_followup"]
-  },
-  enabledPacks: {
-    projects: true,
-    clients: true,
-    suppliers: true,
-    meetings: true,
-    tasks: true,
-    knowledge: true
   },
   hero: structuredClone(DEFAULT_HERO_SETTINGS),
   activeWorkbenchLayout: "workbench",

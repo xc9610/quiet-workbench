@@ -188,7 +188,7 @@ const GENERIC_WIDGETS: RegisteredWidgetDefinition[] = [
   { id: "view.recent-notes", title: "置顶与最近", description: "快速回到最近编辑或置顶的常用笔记", surfaces: both, pack: "core", refresh: "live", defaultSize: { width: 4, height: 4 }, libraryCategory: "view", validateConfig: validateGenericConfig },
   { id: "view.detail", title: "详情", description: "一个实体的核心信息", surfaces: both, pack: "core", refresh: "live", defaultSize: { width: 4, height: 4 }, libraryCategory: "view", validateConfig: validateGenericConfig },
   { id: "view.relations", title: "关系", description: "客户、会议、知识和项目之间的关联", surfaces: both, pack: "core", refresh: "live", defaultSize: { width: 5, height: 4 }, libraryCategory: "view", validateConfig: validateGenericConfig },
-  { id: "control.selector", title: "选择器", description: "选择并发布共享项目或实体", surfaces: both, pack: "core", refresh: "live", defaultSize: { width: 4, height: 3 }, libraryCategory: "control", validateConfig: validateGenericConfig },
+  { id: "control.selector", title: "选择器", description: "选择并发布共享项目或实体", surfaces: both, pack: "core", refresh: "live", defaultSize: { width: 4, height: 3 }, showInLibrary: false, libraryCategory: "control", validateConfig: validateGenericConfig },
   { id: "control.actions", title: "快捷操作", description: "为当前上下文提供创建、打开和 YOLO 操作", surfaces: both, pack: "core", refresh: "manual", defaultSize: { width: 4, height: 3 }, libraryCategory: "control", validateConfig: validateGenericConfig }
 ];
 

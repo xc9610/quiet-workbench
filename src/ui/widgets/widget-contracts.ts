@@ -10,13 +10,6 @@ export type MemoRecentEntry = { time?: string; text: string; date: string };
 
 export type SummaryField = { label: string; value: string };
 
-export type SummaryAnimalOption = { id: string; emoji: string; label: string };
-
-export type SummaryAnimal = {
-  value: string;
-  options: ReadonlyArray<SummaryAnimalOption>;
-};
-
 /** Presentation-ready project, client, meeting or supplier summary. */
 export type SummaryModel = {
   path: string;
@@ -32,7 +25,6 @@ export type SummaryModel = {
   sharedLabel?: string;
   shared: boolean;
   openLabel: string;
-  animal?: SummaryAnimal | null;
 };
 
 export type AgendaGroup = CalendarAgendaGroup & { label?: string };
@@ -43,5 +35,4 @@ export type SummaryRenderModel = {
   model: SummaryModel | null;
   emptyMessage: string;
   onShare: () => void;
-  onAnimalChange: (value: string) => void;
 };

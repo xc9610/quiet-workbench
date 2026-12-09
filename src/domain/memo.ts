@@ -29,7 +29,7 @@ export function appendQuickMemoContent(
 }
 
 export function recentQuickMemoEntries(content: string, limit = 6): QuickMemoEntry[] {
-  const lines = content.replace(/\r\n?/gu, "\n").split("\n");
+  const lines = stripExcludedMemoSections(content).split("\n");
   const entries: QuickMemoEntry[] = [];
   let date = "";
   let current: QuickMemoEntry | undefined;
@@ -38,6 +38,10 @@ export function recentQuickMemoEntries(content: string, limit = 6): QuickMemoEnt
     const dateMatch = line.match(/^##\s+(\d{4}-\d{2}-\d{2})\s*$/u);
     if (dateMatch) {
       date = dateMatch[1];
+      current = undefined;
+      continue;
+    }
+    if (/^!\[\[[^\]]+\]\]\s*$/u.test(line.trim())) {
       current = undefined;
       continue;
     }
@@ -80,15 +84,31 @@ function formatListItem(entry: string, time: string): string {
   return [`- ${time} ${first}`, ...rest.map((line) => `  ${line}`)].join("\n");
 }
 
+function stripExcludedMemoSections(content: string): string {
+  const lines = content.replace(/\r\n?/gu, "\n").split("\n");
+  const kept: string[] = [];
+  let skippingSection = false;
+  for (const line of lines) {
+    const headingMatch = line.match(/^##\s+(.+)$/u);
+    if (headingMatch) {
+      skippingSection = /hermes/iu.test(headingMatch[1]);
+      if (!skippingSection) kept.push(line);
+      continue;
+    }
+    if (skippingSection) continue;
+    kept.push(line);
+  }
+  return kept.join("\n");
+}
+
 function legacyQuickMemoEntries(content: string, limit: number): QuickMemoEntry[] {
-  const normalized = content
-    .replace(/\r\n?/gu, "\n")
+  const normalized = stripExcludedMemoSections(content)
     .replace(/^---\n[\s\S]*?\n---\n?/u, "")
     .replace(/^由\s+(?:Quiet Workbench|Asterism)\s+追加分条速记[^\n]*$/gmu, "");
   return normalized
     .split(/\n\s*\n/gu)
     .map((entry) => entry.trim())
-    .filter((entry) => entry && !/^#{1,2}\s+/u.test(entry))
+    .filter((entry) => entry && !/^#{1,2}\s+/u.test(entry) && !/^!\[\[[^\]]+\]\]$/u.test(entry))
     .slice(-limit)
     .reverse()
     .map((text) => ({ date: "", time: "", text }));

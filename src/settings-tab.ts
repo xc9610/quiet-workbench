@@ -441,28 +441,6 @@ export class QuietWorkbenchSettingTab extends PluginSettingTab {
   }
 
   private renderSidebarTab(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName("功能模块").setHeading();
-    const packs: Record<string, string> = {
-      projects: "项目管理",
-      tasks: "任务管理",
-      clients: "客户管理",
-      meetings: "会议管理",
-      suppliers: "供应商管理",
-      knowledge: "知识整理"
-    };
-    for (const [id, label] of Object.entries(packs)) {
-      new Setting(containerEl)
-        .setName(label)
-        .setDesc("关闭后隐藏对应组件；不会删除或修改已有笔记。")
-        .addToggle((toggle) =>
-          toggle.setValue(this.host.settings.enabledPacks[id] !== false).onChange(async (value) => {
-            this.host.settings.enabledPacks[id] = value;
-            await this.host.saveSettings();
-            await this.host.refreshWorkbench();
-          })
-        );
-    }
-
     new Setting(containerEl).setName("上下文侧栏布局").setHeading();
     new Setting(containerEl)
       .setName("正在配置")

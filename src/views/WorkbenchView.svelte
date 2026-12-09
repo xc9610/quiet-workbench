@@ -99,14 +99,13 @@
   import LayoutEditorBar from "../ui/LayoutEditorBar.svelte";
   import HeroQuickSearch from "../ui/HeroQuickSearch.svelte";
   import { DEFAULT_HERO_SHORTCUTS, type HeroShortcut } from "../settings";
-  import { PROJECT_ANIMALS, projectAnimalEmoji } from "../ui/project-animals";
   import SearchableSelect from "../ui/SearchableSelect.svelte";
   import type { SearchableOption } from "../ui/searchable-select";
   import { DEFAULT_PROJECT_NOTE_FOLDER } from "../domain/note";
 
   export let controller: WorkbenchController;
 
-  type DialogKind = "note" | "entity" | "task" | "task-edit" | "schedule" | "migrate" | "knowledge" | "yolo-preview" | null;
+  type DialogKind = "note" | "entity" | "task" | "task-edit" | "schedule" | "migrate" | "knowledge" | null;
   const UI_VERSION = ASTERISM_VERSION;
   const DEFAULT_NOTE_FOLDER = controller.settings.solutionAssetsFolder || DEFAULT_PROJECT_NOTE_FOLDER;
 
@@ -162,8 +161,6 @@
   let knowledgeProject = "";
   let knowledgePublishTitle = "";
   let knowledgePublication: KnowledgePublicationPreview | undefined;
-  let yoloPrompt = "";
-  let yoloPath = "";
   let entityStack: EntityDraft[] = [];
   let layoutUndo: LayoutItem[][] = [];
   let focusFilterStates: Record<string, FocusFilters> = {};
@@ -566,17 +563,6 @@
     return { highest: "最高", high: "高", normal: "普通", low: "低", lowest: "最低" }[priority ?? "normal"];
   }
 
-  async function openFocusYolo(item: LayoutItem): Promise<void> {
-    const rows = visibleFocusTasks(item).slice(0, focusExpanded ? undefined : 50);
-    const prompt = [
-      "请协助我处理以下 Asterism 今日焦点。先分析和给出编号建议，不要直接修改文件：",
-      ...rows.map((task, index) => `${index + 1}. [${scopeLabel(task.scope)}] ${task.text}（${focusDate(task)}，来源：${task.sourceName}）`)
-    ].join("\n");
-    yoloPrompt = prompt;
-    yoloPath = "";
-    dialog = "yolo-preview";
-  }
-
   async function submitQuickMemo(): Promise<void> {
     const value = memoDraft.trim();
     if (!value) return;
@@ -593,26 +579,6 @@
     if (event.isComposing || event.key !== "Enter" || event.shiftKey) return;
     event.preventDefault();
     void submitQuickMemo();
-  }
-
-  async function openMemoYolo(): Promise<void> {
-    const prompt = [
-      "请整理当前 Asterism 速记文件中今天尚未处理的分条记录。",
-      "先在对话中分类并给出预览，不要直接修改文件：",
-      "1. 可执行任务：说明建议归属的项目或客户、日期和优先级。",
-      "2. 日记内容：整理成保留原意的简短段落。",
-      "3. 知识素材或暂时保留的记录。",
-      "等待我确认后再执行任何写入。"
-    ].join("\n");
-    yoloPrompt = prompt;
-    yoloPath = snapshot.memo.path;
-    dialog = "yolo-preview";
-  }
-
-  async function confirmYolo(): Promise<void> {
-    await navigator.clipboard.writeText(yoloPrompt);
-    await controller.openYolo(yoloPath || undefined);
-    dialog = null;
   }
 
   function widgetTypeIconName(id: string): string {
@@ -1209,7 +1175,7 @@
 
   function dialogTitle(kind: DialogKind): string {
     if (!kind) return "工作流";
-    return { note: "新建项目笔记", entity: "新建条目", task: "添加项目任务", "task-edit": "调整任务", schedule: "安排到日程", migrate: "迁移会议行动项", knowledge: "处理知识", "yolo-preview": "YOLO 处理预览" }[kind];
+    return { note: "新建项目笔记", entity: "新建条目", task: "添加项目任务", "task-edit": "调整任务", schedule: "安排到日程", migrate: "迁移会议行动项", knowledge: "处理知识" }[kind];
   }
 
   $: entityTargetFolder =(): string => {
@@ -1280,18 +1246,8 @@
     ].filter(Boolean))];
   }
 
-  function enabled(item: LayoutItem): boolean {
-    const prefix = (item.presetId || item.widgetId).split(".")[0];
-    const packByPrefix: Record<string, string> = {
-      projects: "projects",
-      clients: "clients",
-      suppliers: "suppliers",
-      meetings: "meetings",
-      tasks: "tasks",
-      knowledge: "knowledge"
-    };
-    const pack = packByPrefix[prefix];
-    return !pack || controller.settings.enabledPacks[pack] !== false;
+  function enabled(_item: LayoutItem): boolean {
+    return true;
   }
 
   $: itemStyle =(item: LayoutItem): string => {
@@ -1787,9 +1743,7 @@
       openTaskCountFor: (path: string) => snapshot.tasks.filter((task) => task.path === path && !task.completed).length,
       projectHealth,
       projectClientLabel,
-      projectUpdatedLabel,
-      projectAnimalValue: (path: string) => controller.settings.projectAnimals[path] ?? "",
-      setProjectAnimal: (path: string, value: string) => controller.setProjectAnimal(path, value)
+      projectUpdatedLabel
     },
     shared: { project: sharedProjectPath, client: sharedClientPath, meeting: sharedMeetingPath, supplier: sharedSupplierPath },
     setShared: setSharedPath,
@@ -1801,7 +1755,6 @@
     onUpdateTask: (task, patch) => run(() => controller.updateTask(task, patch), "任务已更新"),
     onCompleteTask: (task, completed) => run(() => controller.updateTask(task, { completed }), "任务状态已更新"),
     onOpenPath: (path: string) => controller.openPath(path),
-    onOpenYolo: (path: string) => controller.openYolo(path),
     onMigrateTask: openMigration,
     onScheduleTask: openTaskSchedule,
     onEditTask: openTaskEdit,
@@ -1813,7 +1766,6 @@
     onMemoKeydown: handleMemoKeydown,
     onMemoSubmit: submitQuickMemo,
     onMemoOpenFile: () => run(() => controller.openPath(snapshot.memo.path), "已打开速记文件"),
-    onMemoYolo: () => run(openMemoYolo, "已打开 YOLO；整理说明已复制，请粘贴到输入框。"),
     registerMemoTextarea: attachMemoTextarea,
     isScheduleOverview,
     calendarMonthLabel: (target: LayoutItem) => calendarMonthLabel(calendarState(target, calendarViewStates[itemKey(target)]).month),
@@ -1956,7 +1908,6 @@
                   {/each}
                   <button type="button" class="qwb-filter-toggle" class:active={focusFiltersVisible(item)} aria-expanded={focusFiltersVisible(item)} on:click={() => toggleFocusFilters(item)}>{focusFiltersVisible(item) ? "完成" : "筛选"}<span>{visibleFocusTasks(item).length} 条</span></button>
                 </div>
-                <button class="qwb-yolo-button" on:click={() => run(() => openFocusYolo(item), "YOLO 已打开；当前列表已复制，请粘贴到输入框。")}>YOLO 处理本页</button>
               </div>
 
               {#if savedFocusViews(item).length || activeFocusFilterCount(focusFiltersForItem(item)) > 0 || savingViewFor === itemKey(item)}
@@ -2112,11 +2063,11 @@
               {:else}
                 {#if sharedProject()}<div class="qwb-shared-project"><span><small>当前共享项目</small><strong>{sharedProject()!.name}</strong></span><button on:click={() => controller.openPath(sharedProject()!.path)}>打开</button><button on:click={() => (sharedProjectPath = "")}>清除</button></div>{/if}
                 <div class="qwb-widget-search"><input value={widgetSearch[itemKey(item)] ?? ""} placeholder="搜索项目名称、客户或类型" on:input={(event) => (widgetSearch = { ...widgetSearch, [itemKey(item)]: (event.currentTarget as HTMLInputElement).value })} /><span>{scopedProjects(item).length}</span></div>
-                <div class="qwb-project-search-results">{#each scopedProjects(item).slice(0, 8) as project}<div class:active={sharedProjectPath === project.path}><button class="qwb-project-choice" on:click={() => (sharedProjectPath = project.path)}><strong>{#if projectAnimalEmoji(controller.settings.projectAnimals[project.path])}<span class="qwb-project-animal">{projectAnimalEmoji(controller.settings.projectAnimals[project.path])}</span>{/if}{project.name}</strong><span><small>{projectClientLabel(project)}</small><small>{project.projectType || "未分类"}</small><small>{projectStatusLabel(project.status)}</small></span></button><div class="qwb-project-choice-actions"><button class:active={sharedProjectPath === project.path} on:click={() => (sharedProjectPath = project.path)}>{sharedProjectPath === project.path ? "已选择" : "选择"}</button><button on:click={() => controller.openPath(project.path)}>打开</button></div></div>{:else}<p class="qwb-empty">没有匹配项目。</p>{/each}</div>
+                <div class="qwb-project-search-results">{#each scopedProjects(item).slice(0, 8) as project}<div class:active={sharedProjectPath === project.path}><button class="qwb-project-choice" on:click={() => (sharedProjectPath = project.path)}><strong>{project.name}</strong><span><small>{projectClientLabel(project)}</small><small>{project.projectType || "未分类"}</small><small>{projectStatusLabel(project.status)}</small></span></button><div class="qwb-project-choice-actions"><button class:active={sharedProjectPath === project.path} on:click={() => (sharedProjectPath = project.path)}>{sharedProjectPath === project.path ? "已选择" : "选择"}</button><button on:click={() => controller.openPath(project.path)}>打开</button></div></div>{:else}<p class="qwb-empty">没有匹配项目。</p>{/each}</div>
               {/if}
             {:else if item.widgetId === "projects.list" || (item.widgetId === "view.list" && dataSource(item) === "projects" && !["risks", "milestones"].includes(queryMode(item)))}
               <div class="qwb-widget-search"><input value={widgetSearch[itemKey(item)] ?? ""} placeholder="搜索项目" on:input={(event) => (widgetSearch = { ...widgetSearch, [itemKey(item)]: (event.currentTarget as HTMLInputElement).value })} /><span>{scopedProjects(item).length}</span></div>
-              <div class="qwb-project-table">{#each projectRowsForWidget(item) as project}<button on:click={() => controller.openPath(project.path)}><span><strong>{#if projectAnimalEmoji(controller.settings.projectAnimals[project.path])}<span class="qwb-project-animal">{projectAnimalEmoji(controller.settings.projectAnimals[project.path])}</span>{/if}{project.name}</strong><small>{project.client || "未关联客户"}</small></span><em>{project.projectType || "未分类"}</em><em>{projectStatusLabel(project.status)}</em><time>{project.phase || ""}</time></button>{:else}<p class="qwb-empty">没有匹配项目。</p>{/each}</div>
+              <div class="qwb-project-table">{#each projectRowsForWidget(item) as project}<button on:click={() => controller.openPath(project.path)}><span><strong>{project.name}</strong><small>{project.client || "未关联客户"}</small></span><em>{project.projectType || "未分类"}</em><em>{projectStatusLabel(project.status)}</em><time>{project.phase || ""}</time></button>{:else}<p class="qwb-empty">没有匹配项目。</p>{/each}</div>
             {:else if item.widgetId === "view.board" && dataSource(item) === "clients"}
               <div class="qwb-board qwb-client-board">
                 {#each clientStatusGroups(item) as group}<section><header><strong>{group[0]}</strong><span>{group[1].length}</span></header><div class="qwb-board-column-body">{#each group[1] as client}<article class="qwb-board-card"><button class="qwb-board-card-main" on:click={() => controller.openPath(client.path)}><strong>{client.name}</strong><small>{client.organizationType || client.businessDomains || "客户"}</small><time>{client.followupDate || "未安排跟进"}</time></button></article>{/each}</div></section>{:else}<p class="qwb-empty">暂无客户关系数据。</p>{/each}
@@ -2134,7 +2085,7 @@
                       {#each group[1] as project}
                         <article class="qwb-board-card">
                           <button class="qwb-board-card-main" on:click={() => controller.openPath(project.path)}>
-                            <strong>{#if projectAnimalEmoji(controller.settings.projectAnimals[project.path])}<span class="qwb-project-animal">{projectAnimalEmoji(controller.settings.projectAnimals[project.path])}</span>{/if}{project.name}</strong>
+                            <strong>{project.name}</strong>
                             <small>{project.client || project.projectType || "开放项目"}</small>
                             {#if project.phase}<time>{project.phase}</time>{/if}
                           </button>
@@ -2145,9 +2096,9 @@
                 {:else}<p class="qwb-empty">暂无项目。</p>{/each}
               </div>
             {:else if item.widgetId === "projects.health" || (item.widgetId === "view.metrics" && metricKind(item) === "health")}
-              <div class="qwb-health-list">{#each scopedProjects(item) as project}<button on:click={() => controller.openPath(project.path)}><header><i class={projectHealth(project).level}></i><span><strong>{#if projectAnimalEmoji(controller.settings.projectAnimals[project.path])}<span class="qwb-project-animal">{projectAnimalEmoji(controller.settings.projectAnimals[project.path])}</span>{/if}{project.name}</strong><small>{projectClientLabel(project)}</small></span><em class={projectHealth(project).level}>{healthLabel(projectHealth(project).level)}</em></header><p>{projectHealth(project).reasons.join(" · ") || "没有发现风险信号"}</p><dl><div><dt>逾期</dt><dd>{projectHealth(project).overdue}</dd></div><div><dt>7 天内</dt><dd>{projectHealth(project).dueSoon}</dd></div><div><dt>待处理</dt><dd>{projectHealth(project).open}</dd></div><div><dt>未安排</dt><dd>{projectHealth(project).unscheduled}</dd></div></dl></button>{:else}<p class="qwb-empty">请选择或配置项目。</p>{/each}</div>
+              <div class="qwb-health-list">{#each scopedProjects(item) as project}<button on:click={() => controller.openPath(project.path)}><header><i class={projectHealth(project).level}></i><span><strong>{project.name}</strong><small>{projectClientLabel(project)}</small></span><em class={projectHealth(project).level}>{healthLabel(projectHealth(project).level)}</em></header><p>{projectHealth(project).reasons.join(" · ") || "没有发现风险信号"}</p><dl><div><dt>逾期</dt><dd>{projectHealth(project).overdue}</dd></div><div><dt>7 天内</dt><dd>{projectHealth(project).dueSoon}</dd></div><div><dt>待处理</dt><dd>{projectHealth(project).open}</dd></div><div><dt>未安排</dt><dd>{projectHealth(project).unscheduled}</dd></div></dl></button>{:else}<p class="qwb-empty">请选择或配置项目。</p>{/each}</div>
             {:else if item.widgetId === "projects.progress" || (item.widgetId === "view.metrics" && metricKind(item) === "progress")}
-              <div class="qwb-progress-list">{#each scopedProjects(item) as project}<button on:click={() => controller.openPath(project.path)}><header><span><strong>{#if projectAnimalEmoji(controller.settings.projectAnimals[project.path])}<span class="qwb-project-animal">{projectAnimalEmoji(controller.settings.projectAnimals[project.path])}</span>{/if}{project.name}</strong><small>{projectClientLabel(project)}</small></span><em>{projectHealth(project).progress}%</em></header><div class="qwb-progress-track"><i style={`width:${projectHealth(project).progress}%`}></i></div><dl><div><dt>已完成</dt><dd>{projectHealth(project).completed}</dd></div><div><dt>未完成</dt><dd>{projectHealth(project).open}</dd></div><div><dt>已逾期</dt><dd>{projectHealth(project).overdue}</dd></div><div><dt>未来 7 天</dt><dd>{projectHealth(project).dueSoon}</dd></div></dl></button>{:else}<p class="qwb-empty">暂无进度数据。</p>{/each}</div>
+              <div class="qwb-progress-list">{#each scopedProjects(item) as project}<button on:click={() => controller.openPath(project.path)}><header><span><strong>{project.name}</strong><small>{projectClientLabel(project)}</small></span><em>{projectHealth(project).progress}%</em></header><div class="qwb-progress-track"><i style={`width:${projectHealth(project).progress}%`}></i></div><dl><div><dt>已完成</dt><dd>{projectHealth(project).completed}</dd></div><div><dt>未完成</dt><dd>{projectHealth(project).open}</dd></div><div><dt>已逾期</dt><dd>{projectHealth(project).overdue}</dd></div><div><dt>未来 7 天</dt><dd>{projectHealth(project).dueSoon}</dd></div></dl></button>{:else}<p class="qwb-empty">暂无进度数据。</p>{/each}</div>
             {:else if item.widgetId === "projects.meetings" || (item.widgetId === "view.list" && dataSource(item) === "meetings")}
               {#if queryMode(item) === "client-meetings"}
                 {#each selectedClient(item) ? [selectedClient(item)!] : [] as client}<p class="qwb-widget-hint">{client.name}的相关会议</p><div class="qwb-entity-list compact">{#each meetingsForClient(client.path) as meeting}<button on:click={() => controller.openPath(meeting.path)}><span class="qwb-entity-icon meeting">M</span><span><strong>{meeting.name}</strong><small>{meeting.due || meeting.status || "会议记录"}</small></span><i>›</i></button>{:else}<p class="qwb-empty">暂无关联会议。</p>{/each}</div><button class="qwb-text-action" on:click={() => openCreate("meeting", client.path, "client")}>＋ 创建会议</button>{:else}<p class="qwb-empty">请先选择客户。</p>{/each}
@@ -2159,7 +2110,7 @@
             {:else if item.widgetId === "projects.actions" || (item.widgetId === "view.list" && queryMode(item) === "meeting-actions")}
               <div class="qwb-task-list">{#each scopedTasks(item).filter((task) => task.scope === "meeting-draft") as task (task.id)}<div class="qwb-task-row qwb-task-row-no-check"><button class="qwb-link" title={task.text} on:click={() => controller.openPath(task.path)}><span class="qwb-task-title-text">{task.text}</span></button><div class="qwb-task-meta"><span class="qwb-task-source" title={task.sourceName}><em>{task.sourceName}</em></span>{#if task.due}<time>{task.due}</time>{/if}</div><button class="qwb-row-action" disabled={!controller.settings.writesEnabled} on:click={() => openMigration(task)}>迁移</button></div>{:else}<p class="qwb-empty">没有待迁移的会议行动。</p>{/each}</div>{#if scopedTasks(item).some((task) => task.scope === "meeting-draft")}<button class="qwb-text-action" on:click={() => openMigration()}>批量迁移全部会议行动</button>{/if}
             {:else if item.widgetId === "projects.risks" || (item.widgetId === "view.list" && dataSource(item) === "projects" && queryMode(item) === "risks")}
-              <div class="qwb-risk-list">{#each scopedProjects(item).filter((project) => projectHealth(project).level !== "healthy") as project}<button on:click={() => controller.openPath(project.path)}><strong>{#if projectAnimalEmoji(controller.settings.projectAnimals[project.path])}<span class="qwb-project-animal">{projectAnimalEmoji(controller.settings.projectAnimals[project.path])}</span>{/if}{project.name}</strong><span>{#each projectHealth(project).reasons as reason}<small>{reason}</small>{:else}<small>项目信息不足，暂时无法判断。</small>{/each}</span><em class={projectHealth(project).level}>{healthLabel(projectHealth(project).level)}</em></button>{:else}<p class="qwb-empty">当前没有识别到项目风险。</p>{/each}</div>
+              <div class="qwb-risk-list">{#each scopedProjects(item).filter((project) => projectHealth(project).level !== "healthy") as project}<button on:click={() => controller.openPath(project.path)}><strong>{project.name}</strong><span>{#each projectHealth(project).reasons as reason}<small>{reason}</small>{:else}<small>项目信息不足，暂时无法判断。</small>{/each}</span><em class={projectHealth(project).level}>{healthLabel(projectHealth(project).level)}</em></button>{:else}<p class="qwb-empty">当前没有识别到项目风险。</p>{/each}</div>
             {:else if item.widgetId === "projects.activity" || (item.widgetId === "view.timeline" && queryMode(item) === "project-activity")}
               <div class="qwb-activity-list">{#each [...scopedProjects(item).map((project) => ({ ...project, activityType: "项目" })), ...snapshot.meetings.map((meeting) => ({ ...meeting, activityType: "会议" }))].sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0)).slice(0, configLimit(item)) as entry}<button on:click={() => controller.openPath(entry.path)}><time>{entry.updatedAt ? new Date(entry.updatedAt).toLocaleDateString("zh-CN") : ""}</time><span><strong>{entry.name}</strong><small>{entry.activityType} · {entry.detail || entry.status || "最近修改"}</small></span></button>{:else}<p class="qwb-empty">暂无最近动态。</p>{/each}</div>
             {:else if item.widgetId === "projects.relations" || item.widgetId === "view.relations"}
@@ -2174,25 +2125,25 @@
               {/if}
             {:else if item.widgetId === "projects.quick-actions" || item.widgetId === "control.actions"}
               {#if dataSource(item) === "clients"}
-                <div class="qwb-create-grid"><button on:click={() => openCreate("client")}><span>＋</span>新建客户</button><button disabled={!selectedClient(item)} on:click={() => selectedClient(item) && openCreate("project", selectedClient(item)!.path, "client")}><span>＋</span>客户项目</button><button disabled={!selectedClient(item)} on:click={() => selectedClient(item) && openCreate("meeting", selectedClient(item)!.path, "client")}><span>＋</span>客户会议</button><button disabled={!selectedClient(item)} on:click={() => selectedClient(item) && controller.openPath(selectedClient(item)!.path)}><span>↗</span>打开客户</button></div><button class="qwb-button qwb-button-primary qwb-full" disabled={!selectedClient(item)} on:click={() => selectedClient(item) && controller.openYolo(selectedClient(item)!.path)}>用当前客户打开 YOLO</button>
+                <div class="qwb-create-grid"><button on:click={() => openCreate("client")}><span>＋</span>新建客户</button><button disabled={!selectedClient(item)} on:click={() => selectedClient(item) && openCreate("project", selectedClient(item)!.path, "client")}><span>＋</span>客户项目</button><button disabled={!selectedClient(item)} on:click={() => selectedClient(item) && openCreate("meeting", selectedClient(item)!.path, "client")}><span>＋</span>客户会议</button><button disabled={!selectedClient(item)} on:click={() => selectedClient(item) && controller.openPath(selectedClient(item)!.path)}><span>↗</span>打开客户</button></div>
               {:else if dataSource(item) === "meetings"}
-                <div class="qwb-create-grid"><button on:click={() => openCreate("meeting")}><span>＋</span>新建会议</button><button disabled={!selectedMeeting(item)} on:click={() => selectedMeeting(item) && controller.openPath(selectedMeeting(item)!.path)}><span>↗</span>打开会议</button><button disabled={!selectedMeeting(item)} on:click={() => selectedMeeting(item) && openMigration()}><span>⇢</span>迁移行动</button></div><button class="qwb-button qwb-button-primary qwb-full" disabled={!selectedMeeting(item)} on:click={() => selectedMeeting(item) && controller.openYolo(selectedMeeting(item)!.path)}>用当前会议打开 YOLO</button>
+                <div class="qwb-create-grid"><button on:click={() => openCreate("meeting")}><span>＋</span>新建会议</button><button disabled={!selectedMeeting(item)} on:click={() => selectedMeeting(item) && controller.openPath(selectedMeeting(item)!.path)}><span>↗</span>打开会议</button><button disabled={!selectedMeeting(item)} on:click={() => selectedMeeting(item) && openMigration()}><span>⇢</span>迁移行动</button></div>
               {:else if dataSource(item) === "suppliers"}
-                <div class="qwb-create-grid"><button on:click={() => openCreate("supplier")}><span>＋</span>新建供应商</button><button disabled={!selectedSupplier(item)} on:click={() => selectedSupplier(item) && controller.openPath(selectedSupplier(item)!.path)}><span>↗</span>打开供应商</button></div><button class="qwb-button qwb-button-primary qwb-full" disabled={!selectedSupplier(item)} on:click={() => selectedSupplier(item) && controller.openYolo(selectedSupplier(item)!.path)}>用当前供应商打开 YOLO</button>
+                <div class="qwb-create-grid"><button on:click={() => openCreate("supplier")}><span>＋</span>新建供应商</button><button disabled={!selectedSupplier(item)} on:click={() => selectedSupplier(item) && controller.openPath(selectedSupplier(item)!.path)}><span>↗</span>打开供应商</button></div>
               {:else}
-                <div class="qwb-create-grid"><button on:click={() => openCreate("project")}><span>＋</span>新建项目</button><button on:click={() => openTask(scopedProjectPath(item))}><span>＋</span>项目任务</button><button on:click={() => openCreate("meeting", scopedProjectPath(item))}><span>＋</span>项目会议</button><button disabled={!selectedProject(item)} on:click={() => selectedProject(item) && controller.openPath(selectedProject(item)!.path)}><span>↗</span>打开项目</button></div><button class="qwb-button qwb-button-primary qwb-full" disabled={!selectedProject(item)} on:click={() => selectedProject(item) && controller.openYolo(selectedProject(item)!.path)}>用当前项目打开 YOLO</button>
+                <div class="qwb-create-grid"><button on:click={() => openCreate("project")}><span>＋</span>新建项目</button><button on:click={() => openTask(scopedProjectPath(item))}><span>＋</span>项目任务</button><button on:click={() => openCreate("meeting", scopedProjectPath(item))}><span>＋</span>项目会议</button><button disabled={!selectedProject(item)} on:click={() => selectedProject(item) && controller.openPath(selectedProject(item)!.path)}><span>↗</span>打开项目</button></div>
               {/if}
             {:else if item.widgetId === "projects.milestones" || (item.widgetId === "view.list" && dataSource(item) === "projects" && queryMode(item) === "milestones")}
               <div class="qwb-entity-list compact">
                 {#each snapshot.projects.filter((project) => nextProjectTaskDate(project.path)).sort((left, right) => nextProjectTaskDate(left.path).localeCompare(nextProjectTaskDate(right.path))).slice(0, 10) as project}
-                  <button on:click={() => controller.openPath(project.path)}><span class="qwb-entity-icon project">{projectAnimalEmoji(controller.settings.projectAnimals[project.path]) || "◆"}</span><span><strong>{project.name}</strong><small>{project.phase || "阶段未设置"} · 下一任务 {nextProjectTaskDate(project.path)}</small></span><i>›</i></button>
+                  <button on:click={() => controller.openPath(project.path)}><span class="qwb-entity-icon project">◆</span><span><strong>{project.name}</strong><small>{project.phase || "阶段未设置"} · 下一任务 {nextProjectTaskDate(project.path)}</small></span><i>›</i></button>
                 {:else}<p class="qwb-empty">开放项目尚未设置里程碑或截止日期。</p>{/each}
               </div>
             {:else if item.widgetId.startsWith("projects.")}
               <div class="qwb-entity-list">
                 {#each snapshot.projects.slice(0, 12) as project}
                   <button on:click={() => controller.openPath(project.path)}>
-                    <span class="qwb-entity-icon project">{projectAnimalEmoji(controller.settings.projectAnimals[project.path]) || "P"}</span><span><strong>{project.name}</strong><small>{project.phase || project.status || "开放项目"}{project.detail ? ` · ${project.detail}` : ""}</small></span>
+                    <span class="qwb-entity-icon project">P</span><span><strong>{project.name}</strong><small>{project.phase || project.status || "开放项目"}{project.detail ? ` · ${project.detail}` : ""}</small></span>
                     <i>›</i>
                   </button>
                 {:else}
@@ -2426,10 +2377,6 @@
         <div class="qwb-inline-preview"><strong>发布目标</strong><div>{controller.settings.formalKnowledgeFolder}/{knowledgePublishTitle || "未命名"}.md</div><small>{controller.settings.knowledgeTemplate ? `只读模板：${controller.settings.knowledgeTemplate}` : "使用插件内置安全模板"}</small></div>
         {#if knowledgePublication}<pre class="qwb-template-preview">{knowledgePublication.targetPath}\n\n{knowledgePublication.targetContent}</pre>{/if}
         <div class="qwb-modal-actions"><button class="qwb-button" disabled={!knowledgePublishTitle.trim() || busy} on:click={previewKnowledgePublication}>生成发布预览</button><button class="qwb-button qwb-button-primary" disabled={!controller.settings.writesEnabled || !knowledgePublication || busy} on:click={publishKnowledge}>确认发布</button></div>
-      {:else if dialog === "yolo-preview"}
-        <p>以下内容会复制到剪贴板并打开 YOLO。此步骤本身不修改任何 Markdown；请在 YOLO 给出安排后再决定是否执行。</p>
-        <textarea class="qwb-yolo-preview" rows="14" readonly value={yoloPrompt}></textarea>
-        <div class="qwb-modal-actions"><button class="qwb-button qwb-button-subtle" on:click={() => (dialog = null)}>取消</button><button class="qwb-button qwb-button-primary" disabled={busy} on:click={() => run(confirmYolo, "提示词已复制并打开 YOLO")}>复制并打开 YOLO</button></div>
       {/if}
       </div>
     </div>

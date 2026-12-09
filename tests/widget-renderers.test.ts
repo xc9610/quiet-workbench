@@ -38,9 +38,7 @@ const entities: WidgetEntityHelpers = {
   openTaskCountFor: () => 0,
   projectHealth: () => ({ completed: 2, open: 3 }),
   projectClientLabel: () => "虚构客户",
-  projectUpdatedLabel: () => "2026-10-06",
-  projectAnimalValue: () => "fox",
-  setProjectAnimal: vi.fn()
+  projectUpdatedLabel: () => "2026-10-06"
 };
 
 function context(patch: Partial<WidgetRenderContext> = {}): WidgetRenderContext {
@@ -78,7 +76,6 @@ function context(patch: Partial<WidgetRenderContext> = {}): WidgetRenderContext 
     onCompleteTask: vi.fn(),
     onUpdateTask: vi.fn(),
     onOpenPath: vi.fn(),
-    onOpenYolo: vi.fn(),
     onMigrateTask: vi.fn(),
     onScheduleTask: vi.fn(),
     onEditTask: vi.fn(),
@@ -90,7 +87,6 @@ function context(patch: Partial<WidgetRenderContext> = {}): WidgetRenderContext 
     onMemoKeydown: vi.fn(),
     onMemoSubmit: vi.fn(),
     onMemoOpenFile: vi.fn(),
-    onMemoYolo: vi.fn(),
     registerMemoTextarea: vi.fn(),
     isScheduleOverview: () => false,
     calendarMonthLabel: () => "2026年10月",
@@ -165,13 +161,11 @@ describe("widget render registry", () => {
     const setShared = vi.fn();
     const props = summaryProps(context({ source: "projects", shared: { project: "", client: "", meeting: "", supplier: "" }, setShared }));
     expect(props.model?.name).toBe("虚构项目");
-    expect(props.model?.iconText).toBe("🦊");
+    expect(props.model?.iconText).toBe("P");
     expect(props.model?.fields).toContainEqual({ label: "任务", value: "2/5 已完成" });
     expect(props.model?.shared).toBe(false);
     props.onShare();
     expect(setShared).toHaveBeenCalledWith("project", "projects/demo.md");
-    props.onAnimalChange("owl");
-    expect(entities.setProjectAnimal).toHaveBeenCalledWith("projects/demo.md", "owl");
   });
 
   it("marks an already shared project and falls back to an empty state", () => {

@@ -113,4 +113,19 @@ aliases:
     const value = new Date(2026, 7, 18, 8, 5);
     expect(quickMemoTimestamp(value)).toEqual({ date: "2026-08-18", time: "08:05" });
   });
+
+  it("excludes Hermes auto-memo sections and wiki embeds from recent entries", () => {
+    const content = `---
+type: memo
+---
+# Asterism 速记
+
+## 🤖 Hermes 自动速记（Telegram / 微信 / CLI）
+
+![[Hermes 速记]]
+
+## 新速记从这里往下写
+`;
+    expect(recentQuickMemoEntries(content)).toEqual([]);
+  });
 });
