@@ -86,6 +86,7 @@
     type TaskTimeBucket
   } from "../domain/widget-data";
   import { buildHeroContext, buildHeroMetrics, type HeroMetric } from "../domain/hero-metrics";
+  import { currentDayPhase, type DayPhase } from "../core/day-phase";
   import { buildMonthCalendar, calendarDateLabel, calendarMonthLabel, shiftCalendarMonth, type MonthCalendarCell } from "../domain/calendar";
   import {
     buildMeetingEntries,
@@ -190,6 +191,7 @@
   let sharedMeetingPath = "";
   let sharedSupplierPath = "";
   let widgetSearch: Record<string, string> = {};
+  let projectBoardModes: Record<string, "type" | "status" | "health"> = {};
   let calendarViewStates: Record<string, CalendarViewState> = {};
   let isDesktop = !Platform.isMobile;
   let gridEl: HTMLDivElement;
@@ -198,8 +200,44 @@
   let unsubscribe = () => {};
   let heroMetrics: HeroMetric[] = [];
   let heroStatus: { label: string; tone: "enabled" | "readonly" | "error" } = { label: "只读诊断", tone: "readonly" };
+  let whisperIndex = 0;
 
-  $: heroMetrics = buildHeroMetrics(buildHeroContext(snapshot, formatDate(new Date(), "YYYY-MM-DD")));
+  const PHASE_WHISPERS: Record<DayPhase, { greeting: string; lines: string[] }> = {
+    morning: {
+      greeting: "早安",
+      lines: ["先挑一件最轻的事开场，节奏自然会顺起来。", "新的一天，先把最关键的一步看清。", "不必急着做完所有事，先推进今天最重要的一件。"]
+    },
+    afternoon: {
+      greeting: "下午好",
+      lines: ["稳住节奏，把眼前的事一件件收口。", "专注当下这一小步，剩下的交给时间。", "喝口水，挑一件能立刻推进的事动手。"]
+    },
+    evening: {
+      greeting: "晚上好",
+      lines: ["慢慢收尾，把今天的进展留个脚印。", "辛苦了，记下明天的第一步就可以安心放松。", "把未完的念头放进速记，腾空今晚的思绪。"]
+    },
+    night: {
+      greeting: "夜深了",
+      lines: ["剩下的明天再继续，今晚先好好休息。", "把脑海里的事记下来，放心交给明天的自己。", "星序会替你记着进度，早点歇息。"]
+    }
+  };
+
+  function ambientWhisper(phase: DayPhase, ctx: { overdue: number; dueToday: number }, idx: number): string {
+    if (idx === 0 && ctx.overdue === 0 && ctx.dueToday === 0) {
+      return phase === "night" ? "今天已清空，安心睡个好觉。" : "今天没有积压待办，按自己的节奏从容安排。";
+    }
+    const pool = PHASE_WHISPERS[phase].lines;
+    return pool[idx % pool.length];
+  }
+
+  function cycleWhisper(): void {
+    whisperIndex += 1;
+  }
+
+  $: dayPhase = currentDayPhase();
+  $: heroCtx = buildHeroContext(snapshot, formatDate(new Date(), "YYYY-MM-DD"));
+  $: heroMetrics = buildHeroMetrics(heroCtx);
+  $: heroGreeting = PHASE_WHISPERS[dayPhase].greeting;
+  $: heroWhisper = ambientWhisper(dayPhase, heroCtx, whisperIndex);
   $: heroStatus = snapshot.diagnostics.some((item) => item.status === "error")
     ? { label: "诊断异常", tone: "error" }
     : controller.settings.writesEnabled
@@ -1148,6 +1186,42 @@
     return { healthy: "健康", attention: "需关注", risk: "有风险", unknown: "信息不足" }[level];
   }
 
+  function projectBoardMode(item: LayoutItem): "type" | "status" | "health" {
+    return projectBoardModes[itemKey(item)] ?? "type";
+  }
+
+  function setProjectBoardMode(item: LayoutItem, mode: "type" | "status" | "health"): void {
+    projectBoardModes = { ...projectBoardModes, [itemKey(item)]: mode };
+  }
+
+  $: projectBoardGroups =(item: LayoutItem): Array<[string, WorkbenchSnapshot["projects"]]> => {
+    const mode = projectBoardMode(item);
+    if (mode === "status") return projectStatusGroups(item);
+    const groups = new Map<string, WorkbenchSnapshot["projects"]>();
+    if (mode === "health") {
+      const order = ["有风险", "需关注", "健康", "信息不足"];
+      for (const project of scopedProjects(item)) {
+        const label = healthLabel(projectHealth(project).level);
+        groups.set(label, [...(groups.get(label) ?? []), project]);
+      }
+      return [...groups.entries()].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
+    }
+    for (const project of scopedProjects(item)) {
+      const type = project.projectType || "未分类";
+      groups.set(type, [...(groups.get(type) ?? []), project]);
+    }
+    return [...groups.entries()];
+  }
+
+  function focusDateTone(task: TaskRecord): "overdue" | "today" | "normal" {
+    const today = formatDate(new Date(), "YYYY-MM-DD");
+    const date = effectiveTaskDate(task);
+    if (!date || task.completed) return "normal";
+    if (date < today) return "overdue";
+    if (date === today) return "today";
+    return "normal";
+  }
+
   $: projectStatusGroups =(item: LayoutItem): Array<[string, WorkbenchSnapshot["projects"]]> => {
     const groups = new Map<string, WorkbenchSnapshot["projects"]>();
     for (const project of scopedProjects(item)) {
@@ -1802,7 +1876,7 @@
 </script>
 
 <div bind:this={shellEl} class:layout-editing={layoutEditMode} class="qwb-shell" data-scene={activeScene}>
-  <header class="qwb-command-bar">
+  <header class="qwb-command-bar" data-phase={dayPhase}>
     <div class="qwb-cmd-top">
       <div class="qwb-cmd-identity">
         <span class="qwb-cmd-brand">
@@ -1819,21 +1893,6 @@
           aria-label={heroStatus.label}
           title={`${heroStatus.label} · v${UI_VERSION}`}
         ></span>
-        <div class="qwb-cmd-metrics" role="group" aria-label="今日状态">
-          {#each heroMetrics as metric}
-            <button
-              type="button"
-              class="qwb-cmd-pill"
-              class:is-danger={metric.tone === "danger" && metric.value > 0}
-              class:is-accent={metric.tone === "accent" && metric.value > 0}
-              title={metric.note === "next action" ? "打开项目审阅" : "打开任务列表"}
-              on:click={() => metric.note === "next action" ? controller.openProjectReview() : controller.openTaskBoard("list")}
-            >
-              <span>{metric.label}</span>
-              <b>{metric.value}</b>
-            </button>
-          {/each}
-        </div>
       </div>
 
       <div class="qwb-header-actions qwb-page-nav qwb-cmd-nav" role="toolbar" aria-label="Asterism 页面导航与操作">
@@ -1851,6 +1910,29 @@
         <button use:obsidianIcon={"refresh-cw"} class="qwb-hero-action" aria-label="刷新工作台" title="刷新" disabled={busy} on:click={() => run(() => controller.refresh(), "已刷新")}></button>
         <button use:obsidianIcon={layoutEditMode ? "check" : "layout-dashboard"} class:active={layoutEditMode} class="qwb-hero-action" aria-label={layoutEditMode ? "保存并完成布局编辑" : "编辑布局"} title={layoutEditMode ? "保存布局" : "编辑布局"} aria-pressed={layoutEditMode} on:click={() => layoutEditMode ? run(saveLayoutEditing, "布局已保存") : beginLayoutEditing()}></button>
         <button use:obsidianIcon={"rotate-ccw"} class="qwb-hero-action" aria-label="撤销最近一次业务写入" title="撤销业务写入" disabled={busy} on:click={() => run(() => controller.undoLastTransaction(), "已撤销最近一次操作")}></button>
+      </div>
+    </div>
+
+    <div class="qwb-cmd-greeting-row">
+      <button type="button" class="qwb-cmd-greeting-btn" title="点击换一句" on:click={cycleWhisper}>
+        <strong class="qwb-cmd-greeting">{heroGreeting}</strong>
+        <span class="qwb-cmd-whisper">{heroWhisper}</span>
+      </button>
+
+      <div class="qwb-cmd-metrics" role="group" aria-label="今日状态">
+        {#each heroMetrics as metric}
+          <button
+            type="button"
+            class="qwb-cmd-pill"
+            class:is-danger={metric.tone === "danger" && metric.value > 0}
+            class:is-accent={metric.tone === "accent" && metric.value > 0}
+            title={metric.note === "next action" ? "打开项目审阅" : "打开任务列表"}
+            on:click={() => metric.note === "next action" ? controller.openProjectReview() : controller.openTaskBoard("list")}
+          >
+            <span>{metric.label}</span>
+            <b>{metric.value}</b>
+          </button>
+        {/each}
       </div>
     </div>
 
@@ -1936,7 +2018,6 @@
               </div>
               <button class="qwb-button qwb-button-primary qwb-full" on:click={() => openTask()}>添加项目任务</button>
             {:else if item.widgetId === "tasks.today" || item.presetId === "tasks.today-focus"}
-{#if visibleFocusTasks(item).length > 50}<button class="qwb-button qwb-button-subtle" on:click={() => (focusExpanded = !focusExpanded)}>{focusExpanded ? "收起至前 50 条" : `共 ${visibleFocusTasks(item).length} 条 · 展开全部`}</button>{/if}
               <div class="qwb-focus-toolbar">
                 <div class="qwb-focus-quick" aria-label="今日焦点快捷筛选">
                   {#each [["all", "全部"], ["overdue", "逾期"], ["today", "今天"], ["high", "高优先"]] as option}
@@ -1978,14 +2059,15 @@
               {/if}
 
               <div class="qwb-focus-list">
-                {#each visibleFocusTasks(item).slice(0, focusExpanded ? undefined : 50) as task (task.id)}
+                {#each visibleFocusTasks(item).slice(0, focusExpanded ? undefined : 15) as task (task.id)}
+                  {@const tone = focusDateTone(task)}
                   <div class:completed={task.completed} class="qwb-focus-row">
                     <input type="checkbox" checked={task.completed} disabled={!controller.settings.writesEnabled || busy || task.scope === "meeting-draft"} on:change={(event) => run(() => controller.updateTask(task, { completed: (event.currentTarget as HTMLInputElement).checked }), "任务状态已更新")} />
                     <div class="qwb-focus-content">
                       <button class="qwb-focus-title" title={task.text} on:click={() => controller.openPath(task.path)}>{reviewTaskTitle(task.text, task.sourceName)}</button>
                       <div class="qwb-focus-meta">
                         <span class="qwb-focus-source"><b>{scopeLabel(task.scope)}</b><em>{task.sourceName}</em></span>
-                        <time>{focusDate(task)}</time>
+                        <time class:is-overdue={tone === "overdue"} class:is-today={tone === "today"}>{focusDate(task)}</time>
                         {#if task.priority && task.priority !== "normal"}<span class:high={task.priority === "highest" || task.priority === "high"} class="qwb-focus-priority">{priorityLabel(task.priority)}优先</span>{/if}
                       </div>
                     </div>
@@ -1995,6 +2077,9 @@
                   <div class="qwb-focus-empty"><p class="qwb-empty">当前筛选下没有任务。</p><button type="button" on:click={() => run(() => clearFocusFilters(item), "筛选已重置")}>清除筛选</button></div>
                 {/each}
               </div>
+              {#if visibleFocusTasks(item).length > 15}
+                <button type="button" class="qwb-text-action" on:click={() => (focusExpanded = !focusExpanded)}>{focusExpanded ? "收起至前 15 条" : `展开其余 ${visibleFocusTasks(item).length - 15} 条（共 ${visibleFocusTasks(item).length} 条）`}</button>
+              {/if}
               <button class="qwb-text-action" on:click={() => openTask()}>＋ 添加项目任务</button>
 
               {#if showClientPicker}
@@ -2083,7 +2168,7 @@
               {/if}
             {:else if item.widgetId === "projects.list" || (item.widgetId === "view.list" && dataSource(item) === "projects" && !["risks", "milestones"].includes(queryMode(item)))}
               <div class="qwb-widget-search"><input value={widgetSearch[itemKey(item)] ?? ""} placeholder="搜索项目" on:input={(event) => (widgetSearch = { ...widgetSearch, [itemKey(item)]: (event.currentTarget as HTMLInputElement).value })} /><span>{scopedProjects(item).length}</span></div>
-              <div class="qwb-project-table">{#each projectRowsForWidget(item) as project}<button on:click={() => controller.openPath(project.path)}><span><strong>{project.name}</strong><small>{project.client || "未关联客户"}</small></span><em>{project.projectType || "未分类"}</em><em>{projectStatusLabel(project.status)}</em><time>{project.phase || ""}</time></button>{:else}<p class="qwb-empty">没有匹配项目。</p>{/each}</div>
+              <div class="qwb-project-table">{#each projectRowsForWidget(item) as project}<button on:click={() => controller.openPath(project.path)}><span><strong>{project.name}</strong><small>{projectClientLabel(project)}</small></span><em>{project.projectType || "未分类"}</em><em>{projectStatusLabel(project.status)}</em><time>{project.phase || ""}</time></button>{:else}<p class="qwb-empty">没有匹配项目。</p>{/each}</div>
             {:else if item.widgetId === "view.board" && dataSource(item) === "clients"}
               <div class="qwb-board qwb-client-board">
                 {#each clientStatusGroups(item) as group}<section><header><strong>{group[0]}</strong><span>{group[1].length}</span></header><div class="qwb-board-column-body">{#each group[1] as client}<article class="qwb-board-card"><button class="qwb-board-card-main" on:click={() => controller.openPath(client.path)}><strong>{client.name}</strong><small>{client.organizationType || client.businessDomains || "客户"}</small><time>{client.followupDate || "未安排跟进"}</time></button></article>{/each}</div></section>{:else}<p class="qwb-empty">暂无客户关系数据。</p>{/each}
@@ -2093,17 +2178,28 @@
                 {#each [...new Map(scopedSuppliers(item).map((supplier) => [supplier.status || "未设置", scopedSuppliers(item).filter((entry) => (entry.status || "未设置") === (supplier.status || "未设置"))])).entries()] as group}<section><header><strong>{group[0]}</strong><span>{group[1].length}</span></header><div class="qwb-board-column-body">{#each group[1] as supplier}<article class="qwb-board-card"><button class="qwb-board-card-main" on:click={() => controller.openPath(supplier.path)}><strong>{supplier.name}</strong><small>{supplier.detail || supplier.related || "供应商"}</small></button></article>{/each}</div></section>{:else}<p class="qwb-empty">暂无供应商。</p>{/each}
               </div>
             {:else if item.widgetId === "projects.board" || (item.widgetId === "view.board" && dataSource(item) === "projects")}
+              <div class="qwb-project-board-switch" role="group" aria-label="项目分组方式">
+                {#each [["type", "按类型"], ["status", "按状态"], ["health", "按健康度"]] as [modeId, modeLabel]}
+                  <button type="button" class:is-active={projectBoardMode(item) === modeId} on:click={() => setProjectBoardMode(item, modeId as "type" | "status" | "health")}>{modeLabel}</button>
+                {/each}
+              </div>
               <div class="qwb-board qwb-project-board">
-                {#each projectStatusGroups(item) as group}
+                {#each projectBoardGroups(item) as group}
                   <section>
                     <header><strong>{group[0]}</strong><span>{group[1].length}</span></header>
                     <div class="qwb-board-column-body">
                       {#each group[1] as project}
+                        {@const health = projectHealth(project)}
                         <article class="qwb-board-card">
                           <button class="qwb-board-card-main" on:click={() => controller.openPath(project.path)}>
                             <strong>{project.name}</strong>
-                            <small>{project.client || project.projectType || "开放项目"}</small>
-                            {#if project.phase}<time>{project.phase}</time>{/if}
+                            <small>{projectClientLabel(project)}{project.phase ? ` · ${project.phase}` : ""}</small>
+                            {#if health.overdue > 0 || health.open > 0}
+                              <span class="qwb-board-card-stats">
+                                {#if health.overdue > 0}<em class="is-overdue">逾期 {health.overdue}</em>{/if}
+                                {#if health.open > 0}<em>待办 {health.open}</em>{/if}
+                              </span>
+                            {/if}
                           </button>
                         </article>
                       {/each}

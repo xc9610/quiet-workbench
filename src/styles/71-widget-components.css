@@ -326,14 +326,107 @@
   color: var(--text-accent);
 }
 
-/* Minimal 2-Row Command Bar Header (Linear / Raycast style) */
+/* Ambient Command Hero: shared warm time-of-day glow across Workbench, Tasks, and Project Review */
+.qwb-command-bar,
+.qwb-ambient-surface {
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 18%, var(--background-modifier-border));
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 86% 24%, color-mix(in srgb, var(--interactive-accent) 28%, transparent) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 92% 44%, color-mix(in srgb, var(--interactive-accent) 22%, transparent) 0 1px, transparent 2px),
+    radial-gradient(circle at 80% 56%, color-mix(in srgb, var(--interactive-accent) 18%, transparent) 0 1.2px, transparent 2.2px),
+    radial-gradient(ellipse 60% 90% at 12% 0%, color-mix(in srgb, var(--interactive-accent) 10%, transparent), transparent 72%),
+    var(--background-secondary);
+}
+
+.qwb-command-bar[data-phase="morning"],
+.qwb-ambient-surface[data-phase="morning"] {
+  background:
+    radial-gradient(circle at 86% 24%, color-mix(in srgb, var(--color-orange) 30%, transparent) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 92% 44%, color-mix(in srgb, var(--color-yellow) 24%, transparent) 0 1px, transparent 2px),
+    radial-gradient(ellipse 65% 95% at 10% 0%, color-mix(in srgb, var(--color-orange) 11%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 80% at 92% 100%, color-mix(in srgb, var(--interactive-accent) 8%, transparent), transparent 70%),
+    var(--background-secondary);
+}
+
+.qwb-command-bar[data-phase="evening"],
+.qwb-ambient-surface[data-phase="evening"] {
+  background:
+    radial-gradient(circle at 86% 24%, color-mix(in srgb, var(--color-orange) 26%, transparent) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 92% 44%, color-mix(in srgb, var(--color-purple) 26%, transparent) 0 1px, transparent 2px),
+    radial-gradient(ellipse 62% 95% at 12% 0%, color-mix(in srgb, var(--color-purple) 10%, transparent), transparent 70%),
+    radial-gradient(ellipse 52% 85% at 90% 100%, color-mix(in srgb, var(--color-orange) 8%, transparent), transparent 72%),
+    var(--background-secondary);
+}
+
+.qwb-command-bar[data-phase="night"],
+.qwb-ambient-surface[data-phase="night"] {
+  background:
+    radial-gradient(circle at 86% 24%, color-mix(in srgb, var(--color-blue) 36%, transparent) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 92% 44%, color-mix(in srgb, var(--interactive-accent) 30%, transparent) 0 1.2px, transparent 2.2px),
+    radial-gradient(circle at 81% 52%, color-mix(in srgb, var(--color-purple) 28%, transparent) 0 1px, transparent 2px),
+    radial-gradient(ellipse 60% 95% at 12% 0%, color-mix(in srgb, var(--color-blue) 12%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 85% at 88% 100%, color-mix(in srgb, var(--color-purple) 9%, transparent), transparent 72%),
+    var(--background-secondary);
+}
+
 .qwb-command-bar {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 2px 0 14px;
+  gap: 12px;
+  padding: 16px 20px;
   margin-bottom: 14px;
-  border-bottom: 1px solid var(--qwb-line-soft);
+}
+
+.qwb-task-board-header.qwb-ambient-surface {
+  padding: 14px 18px;
+  margin-bottom: 12px;
+}
+
+.qwb-cmd-greeting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.qwb-shell button.qwb-cmd-greeting-btn {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 10px;
+  height: auto !important;
+  min-height: 0;
+  padding: 2px 4px !important;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+
+.qwb-shell button.qwb-cmd-greeting-btn:hover {
+  background: color-mix(in srgb, var(--interactive-accent) 6%, transparent) !important;
+}
+
+.qwb-cmd-greeting {
+  color: var(--text-normal);
+  font-size: clamp(20px, 2.2vw, 25px);
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.qwb-cmd-whisper {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
 }
 
 .qwb-cmd-top {
@@ -530,4 +623,151 @@
 
 .qwb-shell button.qwb-hero-create-btn.is-primary:hover {
   background: color-mix(in srgb, var(--interactive-accent) 20%, var(--qwb-surface-1)) !important;
+}
+
+/* Responsive Activity Heatmap Widget */
+.qwb-activity-wrap {
+  container-type: inline-size;
+  height: 100%;
+  min-height: 0;
+}
+
+.qwb-activity-wrap .qwb-activity-layout {
+  display: grid;
+  grid-template-columns: minmax(136px, 168px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  height: 100%;
+}
+
+.qwb-activity-wrap .qwb-activity-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.qwb-activity-wrap .qwb-activity-summary > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--qwb-line-soft);
+  border-radius: 9px;
+  background: var(--qwb-surface-1);
+}
+
+.qwb-activity-wrap .qwb-activity-summary strong {
+  font-size: 15px;
+  font-weight: 680;
+  line-height: 1.1;
+  color: var(--text-normal);
+}
+
+.qwb-activity-wrap .qwb-activity-summary small {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.qwb-activity-wrap .qwb-activity-weekdays,
+.qwb-activity-wrap .qwb-activity-grid {
+  grid-template-rows: repeat(7, 11px);
+  gap: 3px;
+}
+
+.qwb-activity-wrap .qwb-activity-weekdays {
+  line-height: 11px;
+  font-size: 9px;
+}
+
+.qwb-activity-wrap .qwb-activity-grid {
+  grid-auto-columns: 11px;
+}
+
+.qwb-activity-wrap .qwb-activity-grid > span,
+.qwb-activity-wrap .qwb-activity-legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+
+@container (max-width: 520px) {
+  .qwb-activity-wrap .qwb-activity-layout {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .qwb-activity-wrap .qwb-activity-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .qwb-activity-wrap .qwb-activity-summary > span {
+    padding: 5px 6px;
+    align-items: center;
+    text-align: center;
+  }
+
+  .qwb-activity-wrap .qwb-activity-summary strong {
+    font-size: 13px;
+  }
+}
+
+/* Project Board Grouping Switch & Card Task Badges */
+.qwb-project-board-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.qwb-shell .qwb-project-board-switch button {
+  height: 24px !important;
+  min-height: 24px;
+  padding: 0 9px !important;
+  border: 1px solid var(--qwb-line-soft);
+  border-radius: 999px;
+  background: transparent !important;
+  color: var(--text-muted);
+  font-size: 11px;
+  box-shadow: none !important;
+}
+
+.qwb-shell .qwb-project-board-switch button.is-active {
+  border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--qwb-line-soft));
+  background: color-mix(in srgb, var(--interactive-accent) 12%, var(--qwb-surface-1)) !important;
+  color: var(--text-accent);
+  font-weight: 600;
+}
+
+.qwb-board-card-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.qwb-board-card-stats em {
+  font-style: normal;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--qwb-surface-2);
+  color: var(--text-muted);
+}
+
+.qwb-board-card-stats em.is-overdue {
+  background: color-mix(in srgb, var(--color-red) 14%, transparent);
+  color: var(--text-error);
+  font-weight: 600;
+}
+
+/* Today Focus Date Accent */
+.qwb-focus-meta time.is-overdue {
+  color: var(--text-error);
+  font-weight: 600;
+}
+
+.qwb-focus-meta time.is-today {
+  color: var(--text-accent);
+  font-weight: 600;
 }

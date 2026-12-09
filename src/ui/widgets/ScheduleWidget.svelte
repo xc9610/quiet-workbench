@@ -52,7 +52,7 @@
           </div>
         </section>
       {:else}
-        <div class="qwb-schedule-empty"><i use:obsidianIcon={"calendar-check"}></i><strong>未来 7 天没有已安排日程</strong><small>只有截止日期的任务会留在“任务日历”。</small></div>
+        <div class="qwb-schedule-empty"><i use:obsidianIcon={"calendar-check"}></i><strong>未来 7 天没有已安排日程</strong><small>可在「完整日程」中同步外部日历或排期任务。</small></div>
       {/each}
     </div>
   </div>

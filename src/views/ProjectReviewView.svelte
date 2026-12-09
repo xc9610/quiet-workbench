@@ -16,6 +16,7 @@
   import { effectiveTaskDate } from "../domain/widget-data";
   import { formatDate } from "../services/template-service";
   import { EMPTY_SNAPSHOT, type EntitySummary, type WorkbenchController, type WorkbenchSnapshot } from "../ui/controller";
+  import { currentDayPhase } from "../core/day-phase";
   import { subscribeVisible } from "../ui/view-subscription";
 
   export let controller: WorkbenchController;
@@ -87,6 +88,7 @@
   $: evidence = selected
     ? buildProjectReviewEvidence(selected, snapshot.tasks, snapshot.meetings, today, Date.now(), snapshot.knowledge)
     : undefined;
+  $: dayPhase = (snapshot.scannedAt, currentDayPhase());
   $: totalCandidateCount = candidatePaths.length;
   $: pendingCount = filteredCandidatePaths.filter((path) => !reviewed.has(path)).length;
   $: reviewedCount = filteredCandidatePaths.filter((path) => reviewed.has(path)).length;
@@ -338,31 +340,32 @@
 </script>
 
 <div class="review-shell" bind:this={shellEl}>
-  <header class="review-header">
-    <div class="review-heading">
-      <span class="eyebrow">ASTERISM · PROJECT REVIEW</span>
-      <h1>项目审阅</h1>
-      <p>看清事实，调整项目，然后继续下一项。</p>
+  <header class="review-header qwb-ambient-surface" data-phase={dayPhase}>
+    <div class="review-header-top">
+      <div class="review-heading">
+        <span class="eyebrow">ASTERISM · PROJECT REVIEW</span>
+        <h1>项目审阅</h1>
+        <p>看清事实，调整项目，然后继续下一项。</p>
+      </div>
+      <div class="review-header-actions qwb-page-nav" role="toolbar" aria-label="Asterism 页面导航与项目审阅操作">
+        <span class:enabled={controller.settings.writesEnabled} class="write-state"><i></i>{controller.settings.writesEnabled ? "可写入" : "只读诊断"}</span>
+        <span class="qwb-page-nav-divider" aria-hidden="true"></span>
+        <button class="icon-button" title="工作台" aria-label="打开工作台" on:click={() => controller.openWorkbench()}><i use:obsidianIcon={"asterism-mark"}></i></button>
+        <button class="icon-button" title="任务看板" aria-label="打开任务看板" on:click={() => controller.openTaskBoard()}><i use:obsidianIcon={"list-todo"}></i></button>
+        <button class="icon-button is-current" title="项目审阅" aria-label="当前页面：项目审阅" aria-current="page" on:click={() => controller.openProjectReview()}><i use:obsidianIcon={"clipboard-check"}></i></button>
+        <button class="icon-button" title="完整日程" aria-label="打开完整日程" on:click={() => controller.openCalendar()}><i use:obsidianIcon={"calendar-days"}></i></button>
+        <button class="icon-button" title="上下文侧栏" aria-label="打开上下文侧栏" on:click={() => controller.openContextPanel()}><i use:obsidianIcon={"panel-right-open"}></i></button>
+        <span class="qwb-page-nav-divider" aria-hidden="true"></span>
+        <button class="icon-button" title="刷新证据" aria-label="刷新证据" disabled={busy} on:click={refresh}><i use:obsidianIcon={"refresh-cw"}></i></button>
+        <button class="icon-button" title="撤销上一次操作" aria-label="撤销上一次操作" disabled={busy || !controller.settings.writesEnabled || !snapshot.lastReceipt} on:click={undo}><i use:obsidianIcon={"undo-2"}></i></button>
+      </div>
     </div>
-    <div class="review-header-actions qwb-page-nav" role="toolbar" aria-label="Asterism 页面导航与项目审阅操作">
-      <span class:enabled={controller.settings.writesEnabled} class="write-state"><i></i>{controller.settings.writesEnabled ? "可写入" : "只读诊断"}</span>
-      <span class="qwb-page-nav-divider" aria-hidden="true"></span>
-      <button class="icon-button" title="工作台" aria-label="打开工作台" on:click={() => controller.openWorkbench()}><i use:obsidianIcon={"asterism-mark"}></i></button>
-      <button class="icon-button" title="任务看板" aria-label="打开任务看板" on:click={() => controller.openTaskBoard()}><i use:obsidianIcon={"list-todo"}></i></button>
-      <button class="icon-button is-current" title="项目审阅" aria-label="当前页面：项目审阅" aria-current="page" on:click={() => controller.openProjectReview()}><i use:obsidianIcon={"clipboard-check"}></i></button>
-      <button class="icon-button" title="完整日程" aria-label="打开完整日程" on:click={() => controller.openCalendar()}><i use:obsidianIcon={"calendar-days"}></i></button>
-      <button class="icon-button" title="上下文侧栏" aria-label="打开上下文侧栏" on:click={() => controller.openContextPanel()}><i use:obsidianIcon={"panel-right-open"}></i></button>
-      <span class="qwb-page-nav-divider" aria-hidden="true"></span>
-      <button class="icon-button" title="刷新证据" aria-label="刷新证据" disabled={busy} on:click={refresh}><i use:obsidianIcon={"refresh-cw"}></i></button>
-      <button class="icon-button" title="撤销上一次操作" aria-label="撤销上一次操作" disabled={busy || !controller.settings.writesEnabled || !snapshot.lastReceipt} on:click={undo}><i use:obsidianIcon={"undo-2"}></i></button>
-    </div>
+    <section class="review-summary" aria-label="审阅队列概览">
+      <div><span use:obsidianIcon={"inbox"}></span><b>{pendingCount}</b><small>待处理</small></div>
+      <div><span use:obsidianIcon={"check-check"}></span><b>{reviewedCount}</b><small>{projectTypeFilter === "全部" ? "本轮已阅" : "本类已阅"}</small></div>
+      <div><span use:obsidianIcon={"files"}></span><b>{totalCandidateCount}</b><small>全部候选</small></div>
+    </section>
   </header>
-
-  <section class="review-summary" aria-label="审阅队列概览">
-    <div><span use:obsidianIcon={"inbox"}></span><b>{pendingCount}</b><small>待处理</small></div>
-    <div><span use:obsidianIcon={"check-check"}></span><b>{reviewedCount}</b><small>{projectTypeFilter === "全部" ? "本轮已阅" : "本类已阅"}</small></div>
-    <div><span use:obsidianIcon={"files"}></span><b>{totalCandidateCount}</b><small>全部候选</small></div>
-  </section>
 
   {#if message}<div class:error={messageTone === "error"} class="review-message" role={messageTone === "error" ? "alert" : "status"} aria-live="polite">{message}</div>{/if}
 
@@ -548,7 +551,9 @@
   .write-state.enabled i { background: var(--color-green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-green) 14%, transparent); }
   .icon-button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--review-line); border-radius: 11px; background: var(--background-primary); cursor: pointer; }
   .icon-button i, .review-card > header > span, .project-actions i { width: 17px; height: 17px; }
-  .review-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 14px; }
+  .review-header { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; margin-bottom: 14px; border-radius: 16px; }
+  .review-header-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .review-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
   .review-summary > div { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border: 1px solid var(--review-line); border-radius: 999px; background: var(--background-secondary); }
   .review-summary span { width: 14px; height: 14px; color: var(--text-accent); }
   .review-summary b { font-size: 14px; }

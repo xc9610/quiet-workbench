@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { ASTERISM_VERSION } from "../core/version";
+  import { currentDayPhase } from "../core/day-phase";
   import { Platform, setIcon } from "obsidian";
   import type { TaskRecord, TaskScope } from "../core/types";
   import {
@@ -99,6 +100,7 @@
     tasks: filteredTasks.filter((task) => bucketFor(task, mode) === column.id)
   }));
   $: today = (snapshot.scannedAt, localDateKey(new Date()));
+  $: dayPhase = (snapshot.scannedAt, currentDayPhase());
   $: onViewChange(layout);
 
   export function selectView(next: "list" | "board"): void {
@@ -420,7 +422,7 @@
 <svelte:window on:keydown={handleBoardKeydown} />
 
 <div bind:this={shellEl} class="qwb-task-board" class:is-focused={focused}>
-  <header class="qwb-task-board-header">
+  <header class="qwb-task-board-header qwb-ambient-surface" data-phase={dayPhase}>
     <div>
       <span class="qwb-task-board-eyebrow">ASTERISM · TASKS · {ASTERISM_VERSION}</span>
       <h1>任务</h1>
