@@ -165,6 +165,11 @@ describe("project review evidence", () => {
     expect(payload).toContain("## 关联方案与资料");
     expect(payload).toContain("热控方案说明｜assets/热控方案说明.md");
   });
+
+  it("supports cancelling a project and treats cancelled projects as closed", () => {
+    expect(projectStatusForDecision("取消")).toBe("已取消");
+    expect(projectReviewTriggers(project({ status: "已取消", reviewStatus: "待审议" }), "2026-08-29")).toEqual([]);
+  });
 });
 
 describe("ProjectReviewService", () => {

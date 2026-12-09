@@ -13,7 +13,7 @@
   } from "../domain/project-review";
   import { isPreSalesProject, matchesProjectType, normalizeProjectType, PROJECT_TYPES, type ProjectType } from "../domain/project-type";
   import type { TaskRecord } from "../core/types";
-  import { effectiveTaskDate } from "../domain/widget-data";
+  import { dateAfter, effectiveTaskDate } from "../domain/widget-data";
   import { formatDate } from "../services/template-service";
   import { EMPTY_SNAPSHOT, type EntitySummary, type WorkbenchController, type WorkbenchSnapshot } from "../ui/controller";
   import { currentDayPhase } from "../core/day-phase";
@@ -25,13 +25,15 @@
     { value: "已通过", label: "通过", hint: "继续推进" },
     { value: "附条件通过", label: "附条件", hint: "补齐条件后推进" },
     { value: "暂缓", label: "暂缓", hint: "等待条件成熟" },
-    { value: "停止", label: "停止", hint: "结束投入并归档" }
+    { value: "停止", label: "停止", hint: "结束投入并归档" },
+    { value: "取消", label: "取消", hint: "项目取消不再推进" }
   ];
   const presalesDecisions: Array<{ value: ProjectReviewDecision; label: string; hint: string }> = [
     { value: "已通过", label: "继续售前", hint: "保持售前方案" },
     { value: "赢单转交付", label: "赢单转交付", hint: "进入合同交付" },
     { value: "暂缓", label: "暂缓", hint: "等待客户或条件" },
-    { value: "停止", label: "关闭", hint: "结束跟进并归档" }
+    { value: "停止", label: "关闭", hint: "结束跟进并归档" },
+    { value: "取消", label: "取消", hint: "项目取消不再推进" }
   ];
   interface NewTaskDraft { id: number; text: string; due: string }
   let snapshot: WorkbenchSnapshot = controller.getSnapshot() ?? EMPTY_SNAPSHOT;
@@ -220,6 +222,64 @@
     }
   }
 
+  async function quickScheduleTask(task: TaskRecord, offsetDays: number): Promise<void> {
+    if (busy || taskBusyId || task.scope === "meeting-draft") return;
+    taskBusyId = task.id;
+    message = "";
+    const targetDate = dateAfter(today, offsetDays);
+    try {
+      await controller.updateTask(task, { scheduled: targetDate });
+      messageTone = "ok";
+      message = `已安排到 ${targetDate}。`;
+      editingTaskId = "";
+    } catch (error) {
+      messageTone = "error";
+      message = error instanceof Error ? error.message : String(error);
+    } finally {
+      taskBusyId = "";
+    }
+  }
+
+  async function cancelReviewTask(task: TaskRecord): Promise<void> {
+    if (busy || taskBusyId || task.scope === "meeting-draft") return;
+    taskBusyId = task.id;
+    message = "";
+    try {
+      await controller.updateTask(task, { cancelled: true });
+      messageTone = "ok";
+      message = "任务已标记取消（可撤销）。";
+      editingTaskId = "";
+    } catch (error) {
+      messageTone = "error";
+      message = error instanceof Error ? error.message : String(error);
+    } finally {
+      taskBusyId = "";
+    }
+  }
+
+  async function quickPassReview(): Promise<void> {
+    if (!selected || busy || Boolean(taskBusyId) || !controller.settings.writesEnabled) return;
+    decision = "已通过";
+    reviewDue = dateAfter(today, 7);
+    if (!nextAction.trim() && !(evidence?.openTasks.length) && !newTasks.some((t) => t.text.trim())) {
+      nextAction = "继续按计划推进";
+    }
+    if (!note.trim()) {
+      note = "正常推进，7 天后复审";
+    }
+    await saveReview();
+  }
+
+  function handleReviewKeydown(event: KeyboardEvent): void {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      if (shellEl && event.target instanceof Node && !shellEl.contains(event.target)) return;
+      if (selected && canSave && !busy && !taskBusyId && controller.settings.writesEnabled) {
+        event.preventDefault();
+        void saveReview();
+      }
+    }
+  }
+
   async function saveTaskUpdate(task: TaskRecord): Promise<void> {
     if (busy || taskBusyId) return;
     taskBusyId = task.id;
@@ -339,6 +399,8 @@
   onDestroy(() => unsubscribe());
 </script>
 
+<svelte:window on:keydown={handleReviewKeydown} />
+
 <div class="review-shell" bind:this={shellEl}>
   <header class="review-header qwb-ambient-surface" data-phase={dayPhase}>
     <div class="review-header-top">
@@ -444,10 +506,16 @@
                     <button class="task-complete" aria-label={`完成任务：${task.text}`} title="标记完成" disabled={busy || Boolean(taskBusyId) || !controller.settings.writesEnabled} on:click={() => toggleTask(task)}><span use:obsidianIcon={taskBusyId === task.id ? "loader-circle" : "circle"} class:spinning={taskBusyId === task.id}></span></button>
                     <button class="task-open" on:click={() => controller.openPath(task.path)}><i class:overdue={Boolean(effectiveTaskDate(task) && effectiveTaskDate(task)! < today)}></i><span><strong>{reviewTaskTitle(task.text, selected.name)}</strong></span></button>
                     <time class:overdue={Boolean(effectiveTaskDate(task) && effectiveTaskDate(task)! < today)}>{effectiveTaskDate(task) && effectiveTaskDate(task)! < today ? "逾期 · " : ""}{task.scheduled ? "计划 " : task.due ? "截止 " : ""}{scopeDate(task)}</time>
-                    <button class="task-adjust" aria-expanded={editingTaskId === task.id} disabled={busy || Boolean(taskBusyId) || !controller.settings.writesEnabled} title={controller.tasksIntegrationAvailable() ? "使用 Tasks 完整编辑" : "快速调整日期和优先级"} on:click={() => editTask(task)}>{controller.tasksIntegrationAvailable() ? "Tasks 编辑" : editingTaskId === task.id ? "收起" : "调整"}</button>
+                    <button class="task-adjust" aria-expanded={editingTaskId === task.id} disabled={busy || Boolean(taskBusyId) || !controller.settings.writesEnabled} title="快速排期、取消或调整优先级" on:click={() => beginTaskUpdate(task)}>{editingTaskId === task.id ? "收起" : "调整"}</button>
                   </div>
                   {#if editingTaskId === task.id}
                     <div class="task-quick-editor">
+                      <div class="task-quick-shortcuts">
+                        <button type="button" disabled={busy || Boolean(taskBusyId)} on:click={() => quickScheduleTask(task, 0)}>安排今天</button>
+                        <button type="button" disabled={busy || Boolean(taskBusyId)} on:click={() => quickScheduleTask(task, 7)}>推迟一周</button>
+                        <button type="button" class="task-cancel-btn" disabled={busy || Boolean(taskBusyId)} on:click={() => cancelReviewTask(task)}>取消任务</button>
+                        {#if controller.tasksIntegrationAvailable()}<button type="button" disabled={busy || Boolean(taskBusyId)} on:click={() => editTask(task)}>Tasks 完整编辑</button>{/if}
+                      </div>
                       <label><span>计划日期</span><input type="date" bind:value={taskEditScheduled} /></label><label><span>截止日期</span><input type="date" bind:value={taskEditDue} /></label>
                       <label><span>优先级</span><select bind:value={taskEditPriority}><option value="highest">最高</option><option value="high">高</option><option value="normal">普通</option><option value="low">低</option><option value="lowest">最低</option></select></label>
                       <button class="task-save" disabled={busy || Boolean(taskBusyId) || !controller.settings.writesEnabled} on:click={() => saveTaskUpdate(task)}>保存调整</button>
@@ -475,23 +543,23 @@
             {/if}
           </article>
 
-          <article class="review-card meeting-evidence">
-            <header><span use:obsidianIcon={"calendar-days"}></span><div><h3>关联会议</h3></div><b>{evidence.meetings.length}</b></header>
+          <details class="review-card review-collapsible meeting-evidence">
+            <summary><span use:obsidianIcon={"calendar-days"}></span><div><h3>关联会议</h3></div><b>{evidence.meetings.length}</b></summary>
             <div class="evidence-list">
               {#each evidence.meetings.slice(0, 6) as meeting (meeting.path)}
                 <button on:click={() => controller.openPath(meeting.path)}><span class="meeting-mark" use:obsidianIcon={"messages-square"}></span><span><strong>{meeting.name}</strong><small>{meeting.detail || meeting.related || "关联会议"}</small></span><time>{localDateTime(meeting.updatedAt)}</time></button>
               {:else}<p class="empty-text">暂无关联会议。</p>{/each}
             </div>
-          </article>
+          </details>
 
-          <article class="review-card asset-evidence">
-            <header><span use:obsidianIcon={"notebook-tabs"}></span><div><h3>方案与项目笔记</h3></div><b>{evidence.assets.length}</b></header>
+          <details class="review-card review-collapsible asset-evidence">
+            <summary><span use:obsidianIcon={"notebook-tabs"}></span><div><h3>方案与项目笔记</h3></div><b>{evidence.assets.length}</b></summary>
             <div class="evidence-list">
               {#each evidence.assets.slice(0, 6) as asset (asset.path)}
                 <button on:click={() => controller.openPath(asset.path)}><span class="meeting-mark" use:obsidianIcon={"file-text"}></span><span><strong>{asset.name}</strong><small>{asset.detail || asset.related || "项目关联资料"}</small></span><time>{localDateTime(asset.updatedAt)}</time></button>
               {:else}<p class="empty-text">暂无关联方案或项目笔记。</p>{/each}
             </div>
-          </article>
+          </details>
         </section>
 
         <section class="decision-card" aria-labelledby="review-decision-title">
@@ -526,7 +594,7 @@
               {#if actionRequired && !hasReviewAction}<p>继续推进前，请填写下一步或新增至少一条任务。</p>{/if}
             </div>
           {/if}
-          <footer><small>保存后保留审阅记录</small><button type="button" disabled={busy || Boolean(taskBusyId)} on:click={() => advance(false)}>跳过</button><button class="primary" disabled={busy || Boolean(taskBusyId) || !controller.settings.writesEnabled || !canSave} on:click={saveReview}>{busy ? "保存中…" : "保存并审下一个"}</button></footer>
+          <footer><small>⌘/Ctrl + Enter 保存</small><button type="button" disabled={busy || Boolean(taskBusyId)} on:click={() => advance(false)}>跳过</button><button type="button" disabled={busy || Boolean(taskBusyId) || !controller.settings.writesEnabled} on:click={quickPassReview}>正常推进 · 7 天后再看</button><button class="primary" disabled={busy || Boolean(taskBusyId) || !controller.settings.writesEnabled || !canSave} on:click={saveReview}>{busy ? "保存中…" : "保存并审下一个"}</button></footer>
         </section>
 
       </main>
@@ -633,7 +701,17 @@
   .decision-card { margin-top: 18px; padding: 22px; }
   .decision-card > header { display: flex; justify-content: space-between; gap: 18px; }
   .decision-card h3 { margin: 5px 0 3px; font-size: 20px; }
-  .decision-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 17px; }
+  .decision-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; margin-top: 14px; }
+  .review-collapsible { padding: 13px 16px; }
+  .review-collapsible > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; user-select: none; }
+  .review-collapsible > summary::-webkit-details-marker { display: none; }
+  .review-collapsible > summary > span { width: 17px; height: 17px; color: var(--text-accent); }
+  .review-collapsible > summary b { margin-left: auto; color: var(--text-muted); font-size: 12px; }
+  .review-collapsible[open] > summary { margin-bottom: 12px; }
+  .task-quick-shortcuts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+  .task-quick-shortcuts button { height: 26px !important; min-height: 26px; padding: 0 9px !important; border: 1px solid var(--review-line); border-radius: 7px; background: var(--background-primary); color: var(--text-muted); font-size: 11px; cursor: pointer; }
+  .task-quick-shortcuts button:hover { border-color: var(--review-accent); color: var(--text-normal); }
+  .task-quick-shortcuts .task-cancel-btn:hover { border-color: var(--color-red); color: var(--text-error); }
   .decision-options button { display: grid; align-content: center; gap: 4px; height: auto !important; min-height: 58px !important; padding: 10px 12px !important; border: 1px solid var(--review-line); border-radius: 10px; background: var(--background-primary); text-align: left; cursor: pointer; }
   .decision-options button.active { border-color: var(--review-accent); background: color-mix(in srgb, var(--review-accent) 6%, var(--background-primary)); }
   .decision-options span { font-weight: 800; }

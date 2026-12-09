@@ -4,7 +4,7 @@ import { isPreSalesProject } from "./project-type";
 import type { EntitySummary } from "../ui/controller";
 import { calculateProjectHealth, dateAfter, effectiveTaskDate, isWaitingTask, type ProjectHealthResult } from "./widget-data";
 
-export type ProjectReviewDecision = "已通过" | "附条件通过" | "赢单转交付" | "暂缓" | "停止";
+export type ProjectReviewDecision = "已通过" | "附条件通过" | "赢单转交付" | "暂缓" | "停止" | "取消";
 
 // Keep the stored key as `phase` for compatibility, while presenting one
 // thermal-control development vocabulary everywhere the review flow edits it.
@@ -111,7 +111,8 @@ export function projectStatusForDecision(decision: ProjectReviewDecision): strin
     "附条件通过": "推进中",
     "赢单转交付": "推进中",
     "暂缓": "暂停",
-    "停止": "归档"
+    "停止": "归档",
+    "取消": "已取消"
   }[decision];
 }
 
@@ -209,7 +210,7 @@ export function reconcileProjectReviewQueue(current: readonly string[], candidat
 
 export function validateProjectReviewInput(input: ProjectReviewInput): void {
   if (!input.projectPath.trim()) throw new Error("请选择需要审阅的项目。");
-  if (!(["已通过", "附条件通过", "赢单转交付", "暂缓", "停止"] as string[]).includes(input.decision)) {
+  if (!(["已通过", "附条件通过", "赢单转交付", "暂缓", "停止", "取消"] as string[]).includes(input.decision)) {
     throw new Error("不支持的项目审阅结论。");
   }
   if ((input.decision === "附条件通过" || input.decision === "暂缓") && !input.reviewDue) {

@@ -78,7 +78,7 @@ export function entityReferences(candidate: EntityRecord, active: EntityRecord |
 }
 
 export function isClosedStatus(status?: string): boolean {
-  return ["closed", "done", "completed", "archived", "归档", "停止", "完成", "已完成", "已关闭", "已归档"].includes((status ?? "").trim().toLowerCase());
+  return ["closed", "done", "completed", "archived", "cancelled", "canceled", "归档", "停止", "完成", "已完成", "已关闭", "已归档", "取消", "已取消", "作废"].includes((status ?? "").trim().toLowerCase());
 }
 
 export function sanitizeTitle(value: string): string {
