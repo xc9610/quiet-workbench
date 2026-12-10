@@ -1171,3 +1171,164 @@
   color: var(--text-error);
   font-weight: 600;
 }
+
+/* Next Action Recommendation Card (6-tier deterministic engine) */
+.qwb-next-action {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+}
+
+.qwb-next-action-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qwb-next-action-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.qwb-next-action-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+  color: var(--text-accent);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.qwb-next-action.is-urgent .qwb-next-action-badge {
+  background: color-mix(in srgb, var(--color-red) 14%, transparent);
+  color: var(--text-error);
+}
+
+.qwb-next-action.is-proactive .qwb-next-action-badge {
+  background: color-mix(in srgb, var(--color-orange) 14%, transparent);
+  color: var(--color-orange);
+}
+
+.qwb-shell button.qwb-next-action-cycle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: auto !important;
+  min-height: 0;
+  padding: 2px 7px !important;
+  border: 1px solid var(--qwb-line-soft);
+  border-radius: 7px;
+  background: transparent !important;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+.qwb-shell button.qwb-next-action-cycle i {
+  width: 12px;
+  height: 12px;
+  display: inline-flex;
+}
+
+.qwb-shell button.qwb-next-action-cycle:hover {
+  border-color: color-mix(in srgb, var(--interactive-accent) 40%, var(--qwb-line-soft));
+  color: var(--text-normal);
+}
+
+.qwb-shell button.qwb-next-action-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  width: 100%;
+  flex: 1;
+  height: auto !important;
+  min-height: 0;
+  padding: 12px 13px !important;
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 22%, var(--qwb-line-soft));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--interactive-accent) 5%, var(--qwb-surface-1)) !important;
+  box-shadow: none !important;
+  text-align: left;
+  cursor: pointer;
+}
+
+.qwb-shell button.qwb-next-action-body:hover {
+  border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--qwb-line-soft));
+  background: color-mix(in srgb, var(--interactive-accent) 9%, var(--qwb-surface-1)) !important;
+}
+
+.qwb-next-action-body strong {
+  font-size: 14.5px;
+  font-weight: 680;
+  line-height: 1.35;
+  color: var(--text-normal);
+}
+
+.qwb-next-action-body p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.qwb-next-action-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.qwb-next-action-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.qwb-shell button.qwb-next-action-done,
+.qwb-shell button.qwb-next-action-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: auto !important;
+  min-height: 28px;
+  padding: 4px 10px !important;
+  border: 1px solid var(--qwb-line-soft);
+  border-radius: 8px;
+  background: var(--qwb-surface-1) !important;
+  color: var(--text-normal);
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+.qwb-shell button.qwb-next-action-done i,
+.qwb-shell button.qwb-next-action-open i {
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+}
+
+.qwb-shell button.qwb-next-action-open {
+  border-color: color-mix(in srgb, var(--interactive-accent) 40%, var(--qwb-line-soft));
+  background: color-mix(in srgb, var(--interactive-accent) 12%, var(--qwb-surface-1)) !important;
+  color: var(--text-accent);
+}
+
+.qwb-shell button.qwb-next-action-done:hover {
+  border-color: var(--color-green);
+  color: var(--color-green);
+}
+
+.qwb-task-board-reset {
+  padding: 4px 10px !important;
+  color: var(--text-accent) !important;
+  border-color: color-mix(in srgb, var(--interactive-accent) 35%, var(--qwb-task-board-border)) !important;
+}

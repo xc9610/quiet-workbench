@@ -8,6 +8,8 @@
     suggestedTaskBoardDrop,
     type TaskBoardDateColumn
   } from "../domain/widget-data";
+  import { resolveEntityReference } from "../domain/focus";
+  import { matchesProjectType, PROJECT_TYPES, type ProjectType } from "../domain/project-type";
   import type { WorkbenchController, WorkbenchSnapshot } from "../ui/controller";
   import { EMPTY_SNAPSHOT } from "../ui/controller";
   import { matchesTaskStatus, type TaskStatusFilter } from "../domain/task-calendar";
@@ -62,6 +64,9 @@
   let focused = false;
   let searchEl: HTMLInputElement;
   let scope: ScopeFilter = "all";
+  let projectTypeFilter: "all" | ProjectType = "all";
+  let clientFilter = "all";
+  let priorityFilter: "all" | NonNullable<TaskRecord["priority"]> = "all";
   let query = "";
   let unsubscribe = () => {};
   let busyKey = "";
@@ -86,13 +91,61 @@
     return { update(next: string) { setIcon(node, next); } };
   }
 
+  function splitRelatedValues(value: string): string[] {
+    const links = [...value.matchAll(/\[\[([^\]]+)\]\]/gu)].map((match) => `[[${match[1]}]]`);
+    return links.length ? links : value.split(/[、,，;]/u).map((entry) => entry.trim()).filter(Boolean);
+  }
+
+  function taskProjectFor(task: TaskRecord) {
+    if (task.scope === "project") return snapshot.projects.find((project) => project.path === task.path);
+    if (task.scope === "meeting-draft") {
+      const meeting = snapshot.meetings.find((entry) => entry.path === task.path);
+      return resolveEntityReference(meeting?.project, snapshot.projects);
+    }
+    return undefined;
+  }
+
+  function taskClientPathsFor(task: TaskRecord): string[] {
+    if (task.scope === "client") return [task.path];
+    const sourceProject = task.scope === "project" ? snapshot.projects.find((project) => project.path === task.path) : undefined;
+    const sourceMeeting = task.scope === "meeting-draft" ? snapshot.meetings.find((meeting) => meeting.path === task.path) : undefined;
+    const relatedProject = sourceProject ?? resolveEntityReference(sourceMeeting?.project, snapshot.projects);
+    const values = [sourceMeeting?.client, relatedProject?.client].filter((value): value is string => Boolean(value));
+    return [...new Set(
+      values.flatMap(splitRelatedValues)
+        .map((value) => resolveEntityReference(value, snapshot.clients)?.path)
+        .filter((value): value is string => Boolean(value))
+    )];
+  }
+
+  $: clientFilterOptions = snapshot.clients
+    .map((client) => ({ path: client.path, name: client.name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+
+  $: hasActiveFilters = scope !== "all"
+    || projectTypeFilter !== "all"
+    || clientFilter !== "all"
+    || priorityFilter !== "all"
+    || Boolean(query.trim())
+    || (layout === "board" && status !== "all");
+
+  function resetFilters(): void {
+    scope = "all";
+    projectTypeFilter = "all";
+    clientFilter = "all";
+    priorityFilter = "all";
+    query = "";
+    if (layout === "board") status = "all";
+  }
+
   $: filteredTasks = snapshot.tasks
     .filter((task) => !task.migrated)
     .filter((task) => scope === "all" || task.scope === scope)
     .filter((task) => matchesTaskStatus(task, status))
-    .filter((task) => {
-      return searchTask(task, query);
-    })
+    .filter((task) => projectTypeFilter === "all" || matchesProjectType(taskProjectFor(task)?.projectType, projectTypeFilter))
+    .filter((task) => clientFilter === "all" || taskClientPathsFor(task).includes(clientFilter))
+    .filter((task) => priorityFilter === "all" || (task.priority ?? "normal") === priorityFilter)
+    .filter((task) => searchTask(task, query))
     .sort(compareTasks);
   $: columns = (mode === "timeline" ? timelineColumns : statusColumns).map((column) => ({
     ...column,
@@ -480,11 +533,40 @@
         <option value="meeting-draft">会议草稿</option>
       </select>
     </label>
+    <label>
+      <span>类型</span>
+      <select bind:value={projectTypeFilter} aria-label="按项目类型筛选">
+        <option value="all">全部类型</option>
+        {#each PROJECT_TYPES as pt}<option value={pt}>{pt}</option>{/each}
+      </select>
+    </label>
+    {#if clientFilterOptions.length > 0}
+      <label>
+        <span>客户</span>
+        <select bind:value={clientFilter} aria-label="按客户筛选">
+          <option value="all">全部客户</option>
+          {#each clientFilterOptions as client}<option value={client.path}>{client.name}</option>{/each}
+        </select>
+      </label>
+    {/if}
+    <label>
+      <span>优先级</span>
+      <select bind:value={priorityFilter} aria-label="按优先级筛选">
+        <option value="all">全部优先级</option>
+        <option value="highest">最高</option>
+        <option value="high">高</option>
+        <option value="normal">普通</option>
+        <option value="low">低</option>
+      </select>
+    </label>
     {#if layout !== "list"}<label><span>状态</span><select bind:value={status}><option value="all">全部状态</option><option value="open">未完成</option><option value="completed">已完成</option><option value="cancelled">已取消</option></select></label>{/if}
     <label class="qwb-task-board-search">
       <span>搜索</span>
       <input bind:this={searchEl} bind:value={query} type="search" placeholder="任务、来源或文件…" aria-keyshortcuts="Meta+F Control+F" />
     </label>
+    {#if hasActiveFilters}
+      <button type="button" class="qwb-task-board-reset" on:click={resetFilters}>重置</button>
+    {/if}
     {#if layout === "list"}
       <label class="qwb-task-board-grouping"><span>分组</span><select bind:value={grouping}><option value="section">项目与小节</option><option value="project">项目</option><option value="none">不分组</option></select></label>
     {:else if layout === "board"}

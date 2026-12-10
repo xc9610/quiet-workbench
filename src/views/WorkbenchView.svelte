@@ -29,6 +29,8 @@
   import { projectStatusLabel } from "../domain/project-status";
   import { reviewTaskTitle } from "../domain/project-review";
   import { taskTitle } from "../domain/task-presentation";
+  import { buildNextActionRecommendations } from "../domain/next-action";
+  import NextActionWidget from "../ui/widgets/NextActionWidget.svelte";
   import { projectFolderForType, PROJECT_TYPES, type ProjectType } from "../domain/project-type";
   let focusExpanded = false;
   import { EMPTY_SNAPSHOT } from "../ui/controller";
@@ -575,6 +577,13 @@
     const links = [...value.matchAll(/\[\[([^\]]+)\]\]/gu)].map((match) => `[[${match[1]}]]`);
     return links.length ? links : value.split(/[、,，;]/u).map((entry) => entry.trim()).filter(Boolean);
   }
+
+  $: nextActionCandidates = (snapshot.scannedAt, buildNextActionRecommendations({
+    tasks: snapshot.tasks,
+    projects: snapshot.projects,
+    today: formatDate(new Date(), "YYYY-MM-DD"),
+    memoPath: snapshot.memo.path
+  }));
 
   $: focusTaskRecords =(): FocusTaskRecord[] => {
     return snapshot.tasks
@@ -2061,7 +2070,16 @@
               <button use:obsidianIcon={"eye-off"} aria-label="隐藏" title="隐藏组件" on:click={() => setItemState(itemKey(item), { hidden: true })}></button>
               {/if}
             </div>
-            {#if widgetRenderKind(item, dataSource(item), displayVariant(item))}
+            {#if item.widgetId === "core.next-action"}
+              <NextActionWidget
+                candidates={nextActionCandidates}
+                writesEnabled={controller.settings.writesEnabled}
+                {busy}
+                onOpenPath={(path) => controller.openPath(path)}
+                onOpenReview={() => controller.openProjectReview()}
+                onCompleteTask={(task) => run(() => controller.updateTask(task, { completed: true }), "任务已完成")}
+              />
+            {:else if widgetRenderKind(item, dataSource(item), displayVariant(item))}
               {@const render = resolveWidgetRender(item, renderContext(item))}
               {#if render}<svelte:component this={render.component} {...render.props} />{/if}
             {:else if item.widgetId === "core.quick-create"}
