@@ -494,10 +494,10 @@
         </span>
         <span class="qwb-page-nav-divider" aria-hidden="true"></span>
         <button class="qwb-task-board-icon-button" use:obsidianIcon={"asterism-mark"} aria-label="打开工作台" title="工作台" on:click={() => controller.openWorkbench()}></button>
-        <button class="qwb-task-board-icon-button is-current" use:obsidianIcon={"list-todo"} aria-label="当前页面：任务看板" title="任务看板" aria-current="page" on:click={() => controller.openTaskBoard()}></button>
-        <button class="qwb-task-board-icon-button" use:obsidianIcon={"clipboard-check"} aria-label="打开项目审阅" title="项目审阅" on:click={() => controller.openProjectReview()}></button>
-        <button class="qwb-task-board-icon-button" use:obsidianIcon={"calendar-days"} aria-label="打开完整日程" title="完整日程" on:click={() => controller.openCalendar()}></button>
-        <button class="qwb-task-board-icon-button" use:obsidianIcon={"panel-right-open"} aria-label="打开上下文侧栏" title="上下文侧栏" on:click={() => controller.openContextPanel()}></button>
+        <button class="qwb-task-board-icon-button is-current" use:obsidianIcon={"list-todo"} aria-label="当前页面：任务" title="任务" aria-current="page" on:click={() => controller.openTaskBoard()}></button>
+        <button class="qwb-task-board-icon-button" use:obsidianIcon={"clipboard-check"} aria-label="打开项目" title="项目" on:click={() => controller.openProjectReview()}></button>
+        <button class="qwb-task-board-icon-button" use:obsidianIcon={"calendar-days"} aria-label="打开日程" title="日程" on:click={() => controller.openCalendar()}></button>
+        <button class="qwb-task-board-icon-button" use:obsidianIcon={"panel-right-open"} aria-label="打开侧栏" title="侧栏" on:click={() => controller.openContextPanel()}></button>
         <span class="qwb-page-nav-divider" aria-hidden="true"></span>
         <button class="qwb-task-board-icon-button" use:obsidianIcon={"refresh-cw"} aria-label="刷新任务" title="刷新" on:click={refresh}></button>
         <button class="qwb-task-board-icon-button" use:obsidianIcon={"undo-2"} disabled={!controller.settings.writesEnabled || Boolean(busyKey) || !snapshot.lastReceipt} aria-label="撤销上一次操作" title="撤销上一次操作" on:click={undo}></button>

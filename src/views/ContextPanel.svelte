@@ -150,7 +150,7 @@
     {:else if item.widgetId === "core.quick-create"}
       <section class:collapsed={item.collapsed}>
         <div class="qwb-section-title"><h3><i use:obsidianIcon={"zap"}></i>快捷入口</h3></div>
-        {#if !item.collapsed}<div class="qwb-context-actions"><button disabled={busy || !controller.settings.writesEnabled} on:click={() => run(() => controller.createBlankNote(), "已打开新笔记")}><i use:obsidianIcon={"file-plus-2"}></i>新建笔记</button><button on:click={() => controller.openWorkbench()}><i use:obsidianIcon={"asterism-mark"}></i>工作台</button><button on:click={() => controller.openTaskBoard()}><i use:obsidianIcon={"list-todo"}></i>任务看板</button><button on:click={() => controller.openProjectReview()}><i use:obsidianIcon={"clipboard-check"}></i>项目审阅</button><button disabled={busy} on:click={() => run(() => controller.refresh(), "已刷新")}><i use:obsidianIcon={"refresh-cw"}></i>刷新</button></div>{/if}
+        {#if !item.collapsed}<div class="qwb-context-actions"><button disabled={busy || !controller.settings.writesEnabled} on:click={() => run(() => controller.createBlankNote(), "已打开新笔记")}><i use:obsidianIcon={"file-plus-2"}></i>新建笔记</button><button on:click={() => controller.openWorkbench()}><i use:obsidianIcon={"asterism-mark"}></i>工作台</button><button on:click={() => controller.openTaskBoard()}><i use:obsidianIcon={"list-todo"}></i>任务</button><button on:click={() => controller.openProjectReview()}><i use:obsidianIcon={"clipboard-check"}></i>项目</button><button disabled={busy} on:click={() => run(() => controller.refresh(), "已刷新")}><i use:obsidianIcon={"refresh-cw"}></i>刷新</button></div>{/if}
       </section>
     {/if}
   {/each}

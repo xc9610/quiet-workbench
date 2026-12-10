@@ -15,11 +15,11 @@ export interface HeroShortcut {
 }
 
 export const DEFAULT_HERO_SHORTCUTS: HeroShortcut[] = [
-  { id: "task-board", label: "任务看板", icon: "list-todo", kind: "builtin", target: "task-board", enabled: true },
-  { id: "project-review", label: "项目审阅", icon: "clipboard-check", kind: "builtin", target: "project-review", enabled: true },
-  { id: "calendar", label: "完整日程", icon: "calendar-days", kind: "builtin", target: "calendar", enabled: true },
-  { id: "sticky-note", label: "悬浮便签", icon: "sticky-note", kind: "builtin", target: "sticky-note", enabled: true },
-  { id: "context-panel", label: "上下文侧栏", icon: "panel-right-open", kind: "builtin", target: "context-panel", enabled: true }
+  { id: "task-board", label: "任务", icon: "list-todo", kind: "builtin", target: "task-board", enabled: true },
+  { id: "project-review", label: "项目", icon: "clipboard-check", kind: "builtin", target: "project-review", enabled: true },
+  { id: "calendar", label: "日程", icon: "calendar-days", kind: "builtin", target: "calendar", enabled: true },
+  { id: "sticky-note", label: "便签", icon: "sticky-note", kind: "builtin", target: "sticky-note", enabled: true },
+  { id: "context-panel", label: "侧栏", icon: "panel-right-open", kind: "builtin", target: "context-panel", enabled: true }
 ];
 
 export interface QuietWorkbenchSettings {

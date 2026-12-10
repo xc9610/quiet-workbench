@@ -471,10 +471,10 @@
         <span class:enabled={controller.settings.writesEnabled} class="write-state"><i></i>{controller.settings.writesEnabled ? "可写入" : "只读诊断"}</span>
         <span class="qwb-page-nav-divider" aria-hidden="true"></span>
         <button class="icon-button" title="工作台" aria-label="打开工作台" on:click={() => controller.openWorkbench()}><i use:obsidianIcon={"asterism-mark"}></i></button>
-        <button class="icon-button" title="任务看板" aria-label="打开任务看板" on:click={() => controller.openTaskBoard()}><i use:obsidianIcon={"list-todo"}></i></button>
+        <button class="icon-button" title="任务" aria-label="打开任务" on:click={() => controller.openTaskBoard()}><i use:obsidianIcon={"list-todo"}></i></button>
         <button class="icon-button is-current" title="项目" aria-label="当前页面：项目" aria-current="page" on:click={() => controller.openProjectReview()}><i use:obsidianIcon={"clipboard-check"}></i></button>
-        <button class="icon-button" title="完整日程" aria-label="打开完整日程" on:click={() => controller.openCalendar()}><i use:obsidianIcon={"calendar-days"}></i></button>
-        <button class="icon-button" title="上下文侧栏" aria-label="打开上下文侧栏" on:click={() => controller.openContextPanel()}><i use:obsidianIcon={"panel-right-open"}></i></button>
+        <button class="icon-button" title="日程" aria-label="打开日程" on:click={() => controller.openCalendar()}><i use:obsidianIcon={"calendar-days"}></i></button>
+        <button class="icon-button" title="侧栏" aria-label="打开侧栏" on:click={() => controller.openContextPanel()}><i use:obsidianIcon={"panel-right-open"}></i></button>
         <span class="qwb-page-nav-divider" aria-hidden="true"></span>
         <button class="icon-button" title="刷新项目数据" aria-label="刷新项目数据" disabled={busy} on:click={refresh}><i use:obsidianIcon={"refresh-cw"}></i></button>
         <button class="icon-button" title="撤销上一次操作" aria-label="撤销上一次操作" disabled={busy || !controller.settings.writesEnabled || !snapshot.lastReceipt} on:click={undo}><i use:obsidianIcon={"undo-2"}></i></button>

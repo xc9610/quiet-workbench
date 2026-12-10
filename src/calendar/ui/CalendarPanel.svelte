@@ -308,10 +308,10 @@
       <span class="qwb-page-nav-divider" aria-hidden="true"></span>
       <div class="qwb-cal-page-nav qwb-page-nav" role="toolbar" aria-label="Asterism 页面跳转">
         <button type="button" class="qwb-cal-icon-btn" use:obsidianIcon={"asterism-mark"} aria-label="打开工作台" title="工作台" on:click={() => controller.openWorkbench()}></button>
-        <button type="button" class="qwb-cal-icon-btn" use:obsidianIcon={"list-todo"} aria-label="打开任务看板" title="任务看板" on:click={() => controller.openTaskBoard()}></button>
-        <button type="button" class="qwb-cal-icon-btn" use:obsidianIcon={"clipboard-check"} aria-label="打开项目审阅" title="项目审阅" on:click={() => controller.openProjectReview()}></button>
-        <button type="button" class="qwb-cal-icon-btn is-current" use:obsidianIcon={"calendar-days"} aria-label="当前页面：完整日程" title="完整日程" aria-current="page" on:click={() => controller.openCalendar()}></button>
-        <button type="button" class="qwb-cal-icon-btn" use:obsidianIcon={"panel-right-open"} aria-label="打开上下文侧栏" title="上下文侧栏" on:click={() => controller.openContextPanel()}></button>
+        <button type="button" class="qwb-cal-icon-btn" use:obsidianIcon={"list-todo"} aria-label="打开任务" title="任务" on:click={() => controller.openTaskBoard()}></button>
+        <button type="button" class="qwb-cal-icon-btn" use:obsidianIcon={"clipboard-check"} aria-label="打开项目" title="项目" on:click={() => controller.openProjectReview()}></button>
+        <button type="button" class="qwb-cal-icon-btn is-current" use:obsidianIcon={"calendar-days"} aria-label="当前页面：日程" title="日程" aria-current="page" on:click={() => controller.openCalendar()}></button>
+        <button type="button" class="qwb-cal-icon-btn" use:obsidianIcon={"panel-right-open"} aria-label="打开侧栏" title="侧栏" on:click={() => controller.openContextPanel()}></button>
       </div>
       <span class="qwb-page-nav-divider" aria-hidden="true"></span>
 

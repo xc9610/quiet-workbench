@@ -1041,18 +1041,18 @@ export default class QuietWorkbenchPlugin extends Plugin {
     });
     this.addSettingTab(new QuietWorkbenchSettingTab(this.app, this));
 
-    this.addRibbonIcon(ASTERISM_ICON_ID, this.settings.workspaceLabel ? `打开 Asterism · ${this.settings.workspaceLabel}` : "打开 Asterism 工作台", () => void this.activateWorkbench());
-    this.addRibbonIcon("list-todo", "打开任务（列表 / 看板）", () => void this.activateTaskBoard());
-    this.addRibbonIcon("calendar-days", "打开 Asterism 日程", () => void this.activateCalendar());
-    this.addRibbonIcon("sticky-note", "打开悬浮速记便签", () => void this.activateStickyNote());
-    this.addRibbonIcon("clipboard-check", "打开项目审阅", () => void this.activateProjectReview());
+    this.addRibbonIcon(ASTERISM_ICON_ID, this.settings.workspaceLabel ? `打开 Asterism · ${this.settings.workspaceLabel}` : "打开工作台", () => void this.activateWorkbench());
+    this.addRibbonIcon("list-todo", "打开任务", () => void this.activateTaskBoard());
+    this.addRibbonIcon("calendar-days", "打开日程", () => void this.activateCalendar());
+    this.addRibbonIcon("sticky-note", "打开便签", () => void this.activateStickyNote());
+    this.addRibbonIcon("clipboard-check", "打开项目", () => void this.activateProjectReview());
     this.addCommand({ id: "open-workbench", name: "打开工作台", callback: () => void this.activateWorkbench() });
-    this.addCommand({ id: "open-task-board", name: "打开任务（列表 / 看板）", callback: () => void this.activateTaskBoard() });
+    this.addCommand({ id: "open-task-board", name: "打开任务", callback: () => void this.activateTaskBoard() });
     this.addCommand({ id: "open-task-calendar", name: "打开任务月历", callback: () => void this.activateCalendar() });
-    this.addCommand({ id: "open-project-review", name: "打开项目审阅", callback: () => void this.activateProjectReview() });
+    this.addCommand({ id: "open-project-review", name: "打开项目", callback: () => void this.activateProjectReview() });
     this.addCommand({
       id: "open-calendar",
-      name: "打开完整日程",
+      name: "打开日程",
       callback: () => void this.activateCalendar()
     });
     this.addCommand({
@@ -1062,10 +1062,10 @@ export default class QuietWorkbenchPlugin extends Plugin {
     });
     this.addCommand({
       id: "open-sticky-note",
-      name: "打开悬浮速记便签",
+      name: "打开便签",
       callback: () => void this.activateStickyNote()
     });
-    this.addCommand({ id: "open-context-panel", name: "打开上下文侧栏", callback: () => void this.activateContextPanel() });
+    this.addCommand({ id: "open-context-panel", name: "打开侧栏", callback: () => void this.activateContextPanel() });
     this.addCommand({
       id: "create-blank-note",
       name: "新建笔记",
