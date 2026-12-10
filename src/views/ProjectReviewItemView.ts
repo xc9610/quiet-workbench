@@ -35,7 +35,9 @@ export class ProjectReviewItemView extends ItemView {
       target: this.contentEl,
       props: { controller: this.controller }
     });
-    await (this.controller.refreshOnOpen?.() ?? this.controller.refresh());
+    void (this.controller.refreshOnOpen?.() ?? this.controller.refresh()).catch((error) => {
+      console.error("Asterism project review refresh failed", error);
+    });
   }
 
   async onClose(): Promise<void> {

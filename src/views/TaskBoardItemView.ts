@@ -61,7 +61,9 @@ export class TaskBoardItemView extends ItemView {
       }
     });
     this.component = component as { selectView: (view: "list" | "board") => void };
-    await (this.controller.refreshOnOpen?.() ?? this.controller.refresh());
+    void (this.controller.refreshOnOpen?.() ?? this.controller.refresh()).catch((error) => {
+      console.error("Asterism task board refresh failed", error);
+    });
   }
 
   async onClose(): Promise<void> {

@@ -1102,14 +1102,16 @@ export default class QuietWorkbenchPlugin extends Plugin {
     });
 
     this.app.workspace.onLayoutReady(() => {
-      void this.rebindStaleViews()
-        .then(() => Promise.all([
-          this.refreshWorkbench(),
-          this.syncActiveFile()
-        ]))
-        .then(() => this.settings.openWorkbenchOnStartup ? this.activateWorkbench() : undefined)
-        .catch((error) => console.error("Asterism startup failed", error));
-      this.startupRefreshTimer = window.setTimeout(() => void this.refreshWorkbench(), 800);
+      this.startupRefreshTimer = window.setTimeout(() => {
+        this.startupRefreshTimer = undefined;
+        void this.rebindStaleViews()
+          .then(() => Promise.all([
+            this.refreshWorkbench(),
+            this.syncActiveFile()
+          ]))
+          .then(() => this.settings.openWorkbenchOnStartup ? this.activateWorkbench() : undefined)
+          .catch((error) => console.error("Asterism startup failed", error));
+      }, 0);
     });
   }
 
@@ -1238,9 +1240,12 @@ export default class QuietWorkbenchPlugin extends Plugin {
   }
 
   private async loadSettings(): Promise<void> {
-    const data = (await this.loadData()) as PersistedPluginData | null;
+    const [data, loadedJournal] = await Promise.all([
+      this.loadData() as Promise<PersistedPluginData | null>,
+      this.loadJournalFile()
+    ]);
     const legacyJournal = data?.transactionJournal;
-    this.journalData = (await this.loadJournalFile()) ?? legacyJournal;
+    this.journalData = loadedJournal ?? legacyJournal;
     let journalMigrated = !legacyJournal;
     if (legacyJournal && this.journalData === legacyJournal) {
       try {
