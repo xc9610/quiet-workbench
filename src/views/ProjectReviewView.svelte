@@ -12,8 +12,9 @@
     type ProjectReviewDecision
   } from "../domain/project-review";
   import { isPreSalesProject, matchesProjectType, normalizeProjectType, PROJECT_TYPES, type ProjectType } from "../domain/project-type";
+  import { isClosedProjectStatus, projectStatusLabel } from "../domain/project-status";
   import type { TaskRecord } from "../core/types";
-  import { dateAfter, effectiveTaskDate } from "../domain/widget-data";
+  import { calculateProjectHealth, dateAfter, effectiveTaskDate } from "../domain/widget-data";
   import { formatDate } from "../services/template-service";
   import { EMPTY_SNAPSHOT, type EntitySummary, type WorkbenchController, type WorkbenchSnapshot } from "../ui/controller";
   import { currentDayPhase } from "../core/day-phase";
@@ -39,6 +40,10 @@
   let snapshot: WorkbenchSnapshot = controller.getSnapshot() ?? EMPTY_SNAPSHOT;
   let unsubscribe = () => {};
   let shellEl: HTMLElement;
+  let viewMode: "board" | "review" = "board";
+  let boardGroupBy: "type" | "status" | "health" = "type";
+  let boardQuery = "";
+  let showArchived = false;
   let selectedPath = "";
   let query = "";
   let projectTypeFilter: "全部" | ProjectType = "全部";
@@ -94,6 +99,60 @@
   $: totalCandidateCount = candidatePaths.length;
   $: pendingCount = filteredCandidatePaths.filter((path) => !reviewed.has(path)).length;
   $: reviewedCount = filteredCandidatePaths.filter((path) => reviewed.has(path)).length;
+  $: activeProjects = snapshot.projects.filter((project) => !isClosedProjectStatus(project.status));
+  $: activeProjectCount = activeProjects.length;
+  $: healthByProject = new Map(
+    snapshot.projects.map((project) => [
+      project.path,
+      calculateProjectHealth({ ...project, due: undefined }, snapshot.tasks.filter((task) => task.path === project.path), today)
+    ])
+  );
+  $: riskProjectCount = activeProjects.filter((project) => healthByProject.get(project.path)?.level === "risk").length;
+  $: boardProjects = (showArchived ? snapshot.projects : activeProjects).filter((project) => {
+    const needle = boardQuery.trim().toLocaleLowerCase("zh-CN");
+    return !needle || `${project.name} ${cleanClientLabel(project.client)} ${project.projectType ?? ""} ${project.status ?? ""} ${project.phase ?? ""} ${project.nextAction ?? ""}`.toLocaleLowerCase("zh-CN").includes(needle);
+  });
+  $: boardColumns = (() => {
+    const groups = new Map<string, EntitySummary[]>();
+    if (boardGroupBy === "type") {
+      for (const projectType of PROJECT_TYPES) groups.set(projectType, []);
+      for (const project of boardProjects) {
+        const key = normalizeProjectType(project.projectType) ?? "未分类";
+        groups.set(key, [...(groups.get(key) ?? []), project]);
+      }
+      return [...groups.entries()].filter(([, list]) => list.length > 0);
+    }
+    if (boardGroupBy === "health") {
+      const order: Array<[string, string]> = [["risk", "有风险"], ["attention", "需关注"], ["healthy", "健康"], ["unknown", "信息不足"]];
+      for (const [, label] of order) groups.set(label, []);
+      for (const project of boardProjects) {
+        const level = healthByProject.get(project.path)?.level ?? "unknown";
+        const label = { healthy: "健康", attention: "需关注", risk: "有风险", unknown: "信息不足" }[level];
+        groups.set(label, [...(groups.get(label) ?? []), project]);
+      }
+      return [...groups.entries()].filter(([, list]) => list.length > 0);
+    }
+    for (const project of boardProjects) {
+      const key = projectStatusLabel(project.status);
+      groups.set(key, [...(groups.get(key) ?? []), project]);
+    }
+    return [...groups.entries()];
+  })();
+
+  function cleanClientLabel(value?: string): string {
+    if (!value) return "";
+    return value
+      .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/gu, (_m, target: string, alias?: string) => alias || target.split("/").pop()?.replace(/\.md$/iu, "") || target)
+      .trim();
+  }
+
+  function openProjectInReview(project: EntitySummary): void {
+    projectTypeFilter = "全部";
+    query = "";
+    if (!queueOrder.includes(project.path)) queueOrder = [project.path, ...queueOrder];
+    viewMode = "review";
+    selectProject(project.path);
+  }
   $: reviewDueRequired = decision === "附条件通过" || decision === "暂缓";
   $: readyNewTaskCount = newTasks.filter((task) => task.text.trim()).length;
   $: actionRequired = decision === "已通过" || decision === "附条件通过" || decision === "赢单转交付";
@@ -405,31 +464,99 @@
   <header class="review-header qwb-ambient-surface" data-phase={dayPhase}>
     <div class="review-header-top">
       <div class="review-heading">
-        <h1>项目审阅</h1>
-        <p>看清事实，调整项目，然后继续下一项。</p>
+        <h1>项目</h1>
+        <p>全局项目看板与逐项审阅，看清盘子与下一步。</p>
       </div>
-      <div class="review-header-actions qwb-page-nav" role="toolbar" aria-label="Asterism 页面导航与项目审阅操作">
+      <div class="review-header-actions qwb-page-nav" role="toolbar" aria-label="Asterism 页面导航与项目操作">
         <span class:enabled={controller.settings.writesEnabled} class="write-state"><i></i>{controller.settings.writesEnabled ? "可写入" : "只读诊断"}</span>
         <span class="qwb-page-nav-divider" aria-hidden="true"></span>
         <button class="icon-button" title="工作台" aria-label="打开工作台" on:click={() => controller.openWorkbench()}><i use:obsidianIcon={"asterism-mark"}></i></button>
         <button class="icon-button" title="任务看板" aria-label="打开任务看板" on:click={() => controller.openTaskBoard()}><i use:obsidianIcon={"list-todo"}></i></button>
-        <button class="icon-button is-current" title="项目审阅" aria-label="当前页面：项目审阅" aria-current="page" on:click={() => controller.openProjectReview()}><i use:obsidianIcon={"clipboard-check"}></i></button>
+        <button class="icon-button is-current" title="项目" aria-label="当前页面：项目" aria-current="page" on:click={() => controller.openProjectReview()}><i use:obsidianIcon={"clipboard-check"}></i></button>
         <button class="icon-button" title="完整日程" aria-label="打开完整日程" on:click={() => controller.openCalendar()}><i use:obsidianIcon={"calendar-days"}></i></button>
         <button class="icon-button" title="上下文侧栏" aria-label="打开上下文侧栏" on:click={() => controller.openContextPanel()}><i use:obsidianIcon={"panel-right-open"}></i></button>
         <span class="qwb-page-nav-divider" aria-hidden="true"></span>
-        <button class="icon-button" title="刷新证据" aria-label="刷新证据" disabled={busy} on:click={refresh}><i use:obsidianIcon={"refresh-cw"}></i></button>
+        <button class="icon-button" title="刷新项目数据" aria-label="刷新项目数据" disabled={busy} on:click={refresh}><i use:obsidianIcon={"refresh-cw"}></i></button>
         <button class="icon-button" title="撤销上一次操作" aria-label="撤销上一次操作" disabled={busy || !controller.settings.writesEnabled || !snapshot.lastReceipt} on:click={undo}><i use:obsidianIcon={"undo-2"}></i></button>
       </div>
     </div>
-    <section class="review-summary" aria-label="审阅队列概览">
-      <div><span use:obsidianIcon={"inbox"}></span><b>{pendingCount}</b><small>待处理</small></div>
-      <div><span use:obsidianIcon={"check-check"}></span><b>{reviewedCount}</b><small>{projectTypeFilter === "全部" ? "本轮已阅" : "本类已阅"}</small></div>
-      <div><span use:obsidianIcon={"files"}></span><b>{totalCandidateCount}</b><small>全部候选</small></div>
+    <section class="review-summary" aria-label="项目视角与概览">
+      <div class="project-mode-switch" role="tablist" aria-label="项目视图切换">
+        <button type="button" role="tab" class:is-active={viewMode === "board"} aria-selected={viewMode === "board"} on:click={() => (viewMode = "board")}>看板</button>
+        <button type="button" role="tab" class:is-active={viewMode === "review"} aria-selected={viewMode === "review"} on:click={() => (viewMode = "review")}>审阅</button>
+      </div>
+      <button type="button" class="summary-pill" on:click={() => (viewMode = "board")}><span use:obsidianIcon={"folder-kanban"}></span><b>{activeProjectCount}</b><small>在途</small></button>
+      <button type="button" class="summary-pill" on:click={() => (viewMode = "review")}><span use:obsidianIcon={"inbox"}></span><b>{pendingCount}</b><small>待审阅</small></button>
+      {#if riskProjectCount > 0}
+        <button type="button" class="summary-pill is-risk" on:click={() => { viewMode = "board"; boardGroupBy = "health"; }}><span use:obsidianIcon={"alert-triangle"}></span><b>{riskProjectCount}</b><small>有风险</small></button>
+      {/if}
+      {#if viewMode === "review"}
+        <div class="summary-pill-static"><span use:obsidianIcon={"check-check"}></span><b>{reviewedCount}</b><small>{projectTypeFilter === "全部" ? "本轮已阅" : "本类已阅"}</small></div>
+      {/if}
     </section>
   </header>
 
   {#if message}<div class:error={messageTone === "error"} class="review-message" role={messageTone === "error" ? "alert" : "status"} aria-live="polite">{message}</div>{/if}
 
+  {#if viewMode === "board"}
+    <section class="project-board-toolbar" aria-label="项目看板筛选">
+      <div class="project-board-group-switch" role="group" aria-label="分组方式">
+        <button type="button" class:is-active={boardGroupBy === "type"} on:click={() => (boardGroupBy = "type")}>按类型</button>
+        <button type="button" class:is-active={boardGroupBy === "status"} on:click={() => (boardGroupBy = "status")}>按状态</button>
+        <button type="button" class:is-active={boardGroupBy === "health"} on:click={() => (boardGroupBy = "health")}>按健康度</button>
+      </div>
+      <label class="project-board-search">
+        <i use:obsidianIcon={"search"}></i>
+        <input bind:value={boardQuery} type="search" placeholder="搜索项目、客户、阶段或下一步…" />
+      </label>
+      <label class="project-board-archived">
+        <input type="checkbox" bind:checked={showArchived} />
+        <span>显示已完成 / 已取消</span>
+      </label>
+      <strong class="project-board-total">{boardProjects.length} 个项目</strong>
+    </section>
+
+    <section class="project-board-columns" aria-label="项目看板">
+      {#each boardColumns as [columnName, columnProjects] (columnName)}
+        <div class="project-board-col">
+          <header class="project-board-col-head">
+            <strong>{columnName}</strong>
+            <span>{columnProjects.length}</span>
+          </header>
+          <div class="project-board-col-list">
+            {#each columnProjects as project (project.path)}
+              {@const health = healthByProject.get(project.path)}
+              {@const clientName = cleanClientLabel(project.client)}
+              <article class="project-board-card">
+                <button type="button" class="project-board-card-main" on:click={() => controller.openPath(project.path)}>
+                  <div class="project-board-card-title">
+                    <i class={`pb-dot is-${health?.level ?? "unknown"}`}></i>
+                    <strong>{project.name}</strong>
+                  </div>
+                  <div class="project-board-card-sub">
+                    {#if clientName}<span>{clientName}</span>{/if}
+                    {#if project.phase}<span class="pb-phase">{project.phase}</span>{/if}
+                  </div>
+                  {#if project.nextAction || project.detail}
+                    <p class="project-board-card-next">{project.nextAction || project.detail}</p>
+                  {/if}
+                </button>
+                <footer class="project-board-card-foot">
+                  <div class="project-board-card-stats">
+                    {#if health && health.overdue > 0}<em class="is-overdue">逾期 {health.overdue}</em>{/if}
+                    {#if health && health.open > 0}<em>待办 {health.open}</em>{:else}<em>无待办</em>{/if}
+                  </div>
+                  <button type="button" class="project-board-review-btn" on:click={() => openProjectInReview(project)}>审阅</button>
+                </footer>
+              </article>
+            {/each}
+          </div>
+        </div>
+      {:else}
+        <div class="project-board-empty">没有匹配的项目。</div>
+      {/each}
+    </section>
+  {:else}
   <div class="review-layout">
     <aside class="review-queue">
       <div class="queue-heading"><div><span>审阅队列</span><strong>{queue.length}</strong></div><small>候选项目优先；可搜索当前类型的全部项目</small></div>
@@ -601,6 +728,7 @@
       <main class="review-main empty-main"><span use:obsidianIcon={"circle-check-big"}></span><h2>{query ? "没有匹配的项目" : "本轮审阅已完成"}</h2><p>{query ? "换一个项目名、客户或阶段试试。" : "队列会在待审议、复审到期、任务逾期或缺少下一步时重新出现项目。"}</p></main>
     {/if}
   </div>
+  {/if}
 </div>
 
 <style>
@@ -620,10 +748,49 @@
   .icon-button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--review-line); border-radius: 9px; background: var(--background-primary); cursor: pointer; }
   .icon-button i, .review-card > header > span, .project-actions i { width: 17px; height: 17px; }
   .review-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
-  .review-summary > div { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border: 1px solid var(--review-line); border-radius: 999px; background: color-mix(in srgb, var(--background-primary) 72%, transparent); }
-  .review-summary span { width: 14px; height: 14px; color: var(--text-accent); }
-  .review-summary b { font-size: 14px; }
-  .review-summary small { color: var(--text-muted); font-size: 11.5px; }
+  .project-mode-switch { display: inline-flex; padding: 2px; border: 1px solid var(--review-line); border-radius: 9px; background: color-mix(in srgb, var(--background-primary) 75%, transparent); }
+  .project-mode-switch button { height: 26px !important; min-height: 26px; padding: 0 11px !important; border: 0; border-radius: 7px; background: transparent !important; color: var(--text-muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .project-mode-switch button.is-active { background: var(--background-secondary) !important; color: var(--text-normal); box-shadow: 0 1px 2px rgb(0 0 0 / 12%) !important; }
+  .summary-pill, .summary-pill-static { display: inline-flex; align-items: center; gap: 6px; height: auto !important; min-height: 0; padding: 4px 11px !important; border: 1px solid var(--review-line); border-radius: 999px; background: color-mix(in srgb, var(--background-primary) 72%, transparent) !important; color: var(--text-normal); cursor: pointer; }
+  .summary-pill:hover { border-color: color-mix(in srgb, var(--review-accent) 45%, var(--review-line)); }
+  .summary-pill.is-risk b { color: var(--text-error); }
+  .summary-pill span, .summary-pill-static span { width: 14px; height: 14px; color: var(--text-accent); }
+  .summary-pill.is-risk span { color: var(--text-error); }
+  .summary-pill b, .summary-pill-static b { font-size: 13.5px; }
+  .summary-pill small, .summary-pill-static small { color: var(--text-muted); font-size: 11.5px; }
+  .project-board-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; padding: 8px 12px; border: 1px solid var(--review-line); border-radius: 12px; background: var(--review-surface, var(--background-secondary)); }
+  .project-board-group-switch { display: inline-flex; gap: 4px; }
+  .project-board-group-switch button { height: 28px !important; min-height: 28px; padding: 0 10px !important; border: 1px solid var(--review-line); border-radius: 8px; background: var(--background-primary) !important; color: var(--text-muted); font-size: 11.5px; cursor: pointer; }
+  .project-board-group-switch button.is-active { border-color: color-mix(in srgb, var(--review-accent) 50%, var(--review-line)); background: color-mix(in srgb, var(--review-accent) 12%, var(--background-primary)) !important; color: var(--text-accent); font-weight: 650; }
+  .project-board-search { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 220px; max-width: 340px; padding: 0 10px; border: 1px solid var(--review-line); border-radius: 8px; background: var(--background-primary); }
+  .project-board-search i { width: 14px; height: 14px; color: var(--text-muted); }
+  .project-board-search input { width: 100%; height: 28px; border: 0; background: transparent; box-shadow: none; font-size: 12px; }
+  .project-board-archived { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); cursor: pointer; user-select: none; }
+  .project-board-total { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+  .project-board-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; align-items: start; }
+  .project-board-col { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--review-line); border-radius: 14px; background: var(--review-surface, var(--background-secondary)); }
+  .project-board-col-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 6px; border-bottom: 1px solid var(--review-line); font-size: 13px; }
+  .project-board-col-head span { padding: 1px 8px; border-radius: 999px; background: var(--background-primary); color: var(--text-muted); font-size: 11px; font-weight: 650; }
+  .project-board-col-list { display: flex; flex-direction: column; gap: 8px; }
+  .project-board-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 11px; border: 1px solid var(--review-line); border-radius: 11px; background: var(--background-primary); }
+  .project-board-card:hover { border-color: color-mix(in srgb, var(--review-accent) 42%, var(--review-line)); }
+  .project-board-card-main { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; height: auto !important; min-height: 0; padding: 0 !important; border: 0; background: transparent !important; text-align: left; cursor: pointer; }
+  .project-board-card-title { display: inline-flex; align-items: center; gap: 7px; width: 100%; }
+  .project-board-card-title strong { font-size: 13px; font-weight: 650; line-height: 1.35; color: var(--text-normal); }
+  .pb-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); }
+  .pb-dot.is-healthy { background: var(--color-green); }
+  .pb-dot.is-attention { background: var(--color-orange); }
+  .pb-dot.is-risk { background: var(--color-red); }
+  .project-board-card-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); }
+  .pb-phase { padding: 1px 6px; border-radius: 5px; background: var(--background-secondary); color: var(--text-accent); }
+  .project-board-card-next { margin: 2px 0 0; font-size: 11.5px; line-height: 1.4; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .project-board-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--review-line) 65%, transparent); }
+  .project-board-card-stats { display: inline-flex; gap: 5px; }
+  .project-board-card-stats em { font-style: normal; font-size: 10.5px; padding: 1px 6px; border-radius: 5px; background: var(--background-secondary); color: var(--text-muted); }
+  .project-board-card-stats em.is-overdue { background: color-mix(in srgb, var(--color-red) 14%, transparent); color: var(--text-error); font-weight: 600; }
+  .project-board-review-btn { height: 24px !important; min-height: 24px; padding: 0 9px !important; border: 1px solid var(--review-line); border-radius: 6px; background: var(--background-secondary) !important; color: var(--text-muted); font-size: 11px; cursor: pointer; }
+  .project-board-review-btn:hover { border-color: color-mix(in srgb, var(--review-accent) 45%, var(--review-line)); color: var(--text-accent); }
+  .project-board-empty { grid-column: 1 / -1; padding: 36px; text-align: center; color: var(--text-muted); border: 1px dashed var(--review-line); border-radius: 14px; }
   .review-message { margin: 10px 0; padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--color-green) 35%, var(--review-line)); border-radius: 12px; background: color-mix(in srgb, var(--color-green) 8%, var(--background-secondary)); }
   .review-message.error { border-color: color-mix(in srgb, var(--color-red) 40%, var(--review-line)); background: color-mix(in srgb, var(--color-red) 8%, var(--background-secondary)); }
   .review-layout { display: grid; grid-template-columns: minmax(280px, 310px) minmax(0, 1fr); gap: 18px; align-items: start; }

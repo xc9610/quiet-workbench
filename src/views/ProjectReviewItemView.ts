@@ -17,7 +17,7 @@ export class ProjectReviewItemView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Asterism 项目审阅";
+    return "Asterism 项目";
   }
 
   getIcon(): string {
