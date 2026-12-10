@@ -28,6 +28,9 @@ export interface DisplayWorkArea {
 }
 
 interface ElectronBrowserWindowLike {
+  id?: number;
+  getTitle?(): string;
+  isFocused?(): boolean;
   setAlwaysOnTop?(flag: boolean, level?: string, relativeLevel?: number): void;
   setVisibleOnAllWorkspaces?(
     visible: boolean,
@@ -43,6 +46,9 @@ interface ElectronBrowserWindowLike {
 
 interface ElectronRemoteLike {
   getCurrentWindow?(): ElectronBrowserWindowLike;
+  BrowserWindow?: {
+    getAllWindows?(): ElectronBrowserWindowLike[];
+  };
   screen?: {
     getAllDisplays?(): Array<{ workArea: DisplayWorkArea }>;
   };
@@ -194,12 +200,28 @@ function resolveElectronRemoteFrom(req: ((id: string) => unknown) | undefined): 
 
 function resolvePopoutBrowserWindow(targetWin: Window): ElectronBrowserWindowLike | undefined {
   try {
-    // Obsidian desktop attaches the actual Electron BrowserWindow instance onto popout windows.
+    // 1. Obsidian desktop attaches the actual Electron BrowserWindow instance onto popout windows.
     const direct = (targetWin as unknown as { electronWindow?: ElectronBrowserWindowLike }).electronWindow;
     if (direct && typeof direct.setAlwaysOnTop === "function") return direct;
-    // Only use targetWin's own require; falling back to main window.require would pin the main Obsidian window.
+    // 2. Try targetWin's own require first.
     const ownReq = (targetWin as unknown as { require?: (id: string) => unknown }).require;
-    return resolveElectronRemoteFrom(ownReq)?.getCurrentWindow?.();
+    const ownCurrent = resolveElectronRemoteFrom(ownReq)?.getCurrentWindow?.();
+    if (ownCurrent && typeof ownCurrent.setAlwaysOnTop === "function") return ownCurrent;
+    // 3. Fallback via main window's @electron/remote: locate the popout among BrowserWindow.getAllWindows()
+    // without ever returning the main Obsidian window.
+    const mainRemote = resolveElectronScreenRemote(targetWin);
+    const mainWin = mainRemote?.getCurrentWindow?.();
+    const allWins = mainRemote?.BrowserWindow?.getAllWindows?.() ?? [];
+    const popouts = allWins.filter((candidate) =>
+      candidate && !candidate.isDestroyed?.() && candidate !== mainWin && candidate.id !== mainWin?.id
+    );
+    if (popouts.length === 1) return popouts[0];
+    if (popouts.length > 1) {
+      const title = targetWin.document?.title?.trim();
+      const byTitle = title ? popouts.find((candidate) => candidate.getTitle?.().includes(title)) : undefined;
+      return byTitle ?? popouts.find((candidate) => candidate.isFocused?.()) ?? popouts[popouts.length - 1];
+    }
+    return undefined;
   } catch {
     return undefined;
   }
@@ -234,6 +256,8 @@ export class StickyWindowController {
   private state: StickyWindowState;
   private readonly isPopout: boolean;
   private resizeTimer?: number;
+  private attachTimer?: number;
+  private attachAttempts = 0;
   private attached = false;
   private disposed = false;
 
@@ -248,6 +272,7 @@ export class StickyWindowController {
 
   private readonly handleResize = (): void => {
     if (this.resizeTimer !== undefined) this.win.clearTimeout(this.resizeTimer);
+    if (this.attachTimer !== undefined) this.win.clearTimeout(this.attachTimer);
     this.resizeTimer = this.win.setTimeout(() => this.captureBounds(), 250);
   };
 
@@ -268,7 +293,7 @@ export class StickyWindowController {
     if (this.isPopout && !this.browserWin) {
       this.browserWin = resolvePopoutBrowserWindow(this.win);
     }
-    return Boolean(this.isPopout && this.browserWin);
+    return this.isPopout;
   }
 
   attach(): void {
@@ -277,9 +302,13 @@ export class StickyWindowController {
       this.browserWin = resolvePopoutBrowserWindow(this.win);
     }
     if (!this.browserWin) {
-      this.win.requestAnimationFrame?.(() => {
-        if (!this.disposed && !this.attached) this.attach();
-      });
+      if (this.attachAttempts < 8) {
+        this.attachAttempts += 1;
+        this.attachTimer = this.win.setTimeout(() => {
+          this.attachTimer = undefined;
+          if (!this.disposed && !this.attached) this.attach();
+        }, 60 * this.attachAttempts);
+      }
       return;
     }
     if (this.attached || this.browserWin.isDestroyed?.()) return;
@@ -316,6 +345,7 @@ export class StickyWindowController {
 
   setPinned(pinned: boolean): StickyWindowState {
     this.state = { ...this.state, pinned };
+    if (this.isPopout && !this.browserWin) this.browserWin = resolvePopoutBrowserWindow(this.win);
     this.applyPinned();
     saveStickyWindowState(this.state);
     return this.getState();
@@ -323,6 +353,7 @@ export class StickyWindowController {
 
   setAutoDim(autoDim: boolean): StickyWindowState {
     this.state = { ...this.state, autoDim };
+    if (this.isPopout && !this.browserWin) this.browserWin = resolvePopoutBrowserWindow(this.win);
     this.applyOpacity(this.win.document.hasFocus());
     saveStickyWindowState(this.state);
     return this.getState();
@@ -375,6 +406,7 @@ export class StickyWindowController {
     if (this.disposed) return;
     this.disposed = true;
     if (this.resizeTimer !== undefined) this.win.clearTimeout(this.resizeTimer);
+    if (this.attachTimer !== undefined) this.win.clearTimeout(this.attachTimer);
     this.win.removeEventListener("focus", this.handleFocus);
     this.win.removeEventListener("blur", this.handleBlur);
     this.win.removeEventListener("resize", this.handleResize);

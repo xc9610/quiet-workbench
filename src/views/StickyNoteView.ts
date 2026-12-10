@@ -34,7 +34,8 @@ export class StickyNoteView extends ItemView {
     this.contentEl.empty();
     this.contentEl.addClass("quiet-workbench-sticky-host");
 
-    const hostWindow = this.contentEl.win ?? window;
+    const containerWin = (this.leaf.getContainer() as unknown as { win?: Window } | undefined)?.win;
+    const hostWindow = containerWin ?? this.contentEl.win ?? window;
     const isPopout = Platform.isDesktopApp && hostWindow !== window;
     this.windowController = new StickyWindowController(hostWindow, isPopout);
     this.windowController.attach();
@@ -47,7 +48,9 @@ export class StickyNoteView extends ItemView {
       }
     }) as Record<string, unknown>;
 
-    await (this.controller.refreshOnOpen?.() ?? this.controller.refresh());
+    void (this.controller.refreshOnOpen?.() ?? this.controller.refresh()).catch((error) => {
+      console.error("Asterism sticky note refresh failed", error);
+    });
   }
 
   async onClose(): Promise<void> {
